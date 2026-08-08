@@ -11,16 +11,23 @@ datasource db {
 }
 
 model User {
-  id        String    @id @default(cuid())
-  phone     String    @unique @db.VarChar(20)
-  name      String?   @db.VarChar(120)
-  email     String?   @db.VarChar(160)
-  role      Role      @default(CUSTOMER)
-  trustTier Int       @default(0)
-  createdAt DateTime  @default(now())
-  addresses Address[]
-  orders    Order[]
-  vehicles  Vehicle[]
+  id           String    @id @default(cuid())
+  // A user arrives by email+password, by Google, or (later) by phone OTP.
+  // All three are optional; at least one must be present.
+  email        String?   @unique @db.VarChar(190)
+  passwordHash String?   @db.VarChar(120)
+  googleId     String?   @unique @db.VarChar(64)
+  phone        String?   @unique @db.VarChar(20)
+  name         String?   @db.VarChar(120)
+  avatarUrl    String?   @db.VarChar(400)
+  locale       String    @default("en") @db.VarChar(5)
+  role         Role      @default(CUSTOMER)
+  trustTier    Int       @default(0)
+  createdAt    DateTime  @default(now())
+  lastLoginAt  DateTime?
+  addresses    Address[]
+  orders       Order[]
+  vehicles     Vehicle[]
 }
 
 enum Role {

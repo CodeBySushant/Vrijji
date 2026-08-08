@@ -1,11 +1,13 @@
 require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
+const cookieParser = require('cookie-parser');
 const { hasDb, checkDb } = require('./db');
 
 const app = express();
-app.use(cors({ origin: process.env.CLIENT_ORIGIN || '*' }));
+app.use(cors({ origin: process.env.CLIENT_ORIGIN || true, credentials: true }));
 app.use(express.json());
+app.use(cookieParser());
 
 app.get('/api/health', async (req, res) => {
   const db = await checkDb();
@@ -17,6 +19,7 @@ app.get('/api/health', async (req, res) => {
   });
 });
 
+app.use('/api/auth', require('./routes/auth'));
 app.use('/api/catalog', require('./routes/catalog'));
 app.use('/api/pricing', require('./routes/pricing'));
 app.use('/api/geo', require('./routes/geo'));
