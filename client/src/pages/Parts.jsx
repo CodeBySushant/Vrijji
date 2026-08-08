@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../lib/api';
+import { useI18n } from '../lib/i18n';
 import { PartCard } from '../components';
 import { readVehicle } from '../components/VehicleSelector';
 
 export default function Parts() {
+  const { t, tCat, tCatBlurb } = useI18n();
   const [params, setParams] = useSearchParams();
   const category = params.get('category') || '';
   const sort = params.get('sort') || '';
@@ -23,8 +25,6 @@ export default function Parts() {
       .finally(() => setLoading(false));
   }, [category, sort]);
 
-  const active = cats.find((c) => c.id === category);
-
   const setParam = (k, v) => {
     const next = new URLSearchParams(params);
     v ? next.set(k, v) : next.delete(k);
@@ -34,54 +34,53 @@ export default function Parts() {
   return (
     <main className="wrap">
       <div className="crumbs">
-        <Link to="/">Home</Link> / Parts{active ? ' / ' + active.name : ''}
+        <Link to="/">{t('common.home')}</Link> / {t('nav.parts')}
+        {category ? ' / ' + tCat(category) : ''}
       </div>
 
       {vehicle?.brand && (
         <div className="pill" style={{ display: 'inline-block', marginBottom: 'var(--s4)' }}>
-          Fits {vehicle.brand} {vehicle.model} {vehicle.year} {vehicle.variant}
+          {t('list.fits')} {vehicle.brand} {vehicle.model} {vehicle.year} {vehicle.variant}
         </div>
       )}
 
       <h1 style={{ fontSize: 'var(--t-2xl)', marginBottom: 'var(--s2)' }}>
-        {active ? active.name : 'All parts'}
+        {category ? tCat(category) : t('list.all')}
       </h1>
       <p className="muted" style={{ marginTop: 0, marginBottom: 'var(--s5)' }}>
-        {active ? active.blurb : 'Everything we can source from India, priced in Nepali rupees.'}
+        {category ? tCatBlurb(category) : t('list.allBlurb')}
       </p>
 
       <div className="between" style={{ marginBottom: 'var(--s4)', flexWrap: 'wrap' }}>
         <div className="row" style={{ flexWrap: 'wrap' }}>
-          <button
-            className={'btn ' + (category ? 'btn-ghost' : 'btn-dark')}
-            onClick={() => setParam('category', '')}
-          >All</button>
+          <button className={'btn ' + (category ? 'btn-ghost' : 'btn-dark')}
+                  onClick={() => setParam('category', '')}>{t('list.allBtn')}</button>
           {cats.map((c) => (
             <button key={c.id}
-              className={'btn ' + (category === c.id ? 'btn-dark' : 'btn-ghost')}
-              onClick={() => setParam('category', c.id)}
-            >{c.name}</button>
+                    className={'btn ' + (category === c.id ? 'btn-dark' : 'btn-ghost')}
+                    onClick={() => setParam('category', c.id)}>{tCat(c.id)}</button>
           ))}
         </div>
-        <div className="field" style={{ minWidth: 180 }}>
-          <select value={sort} onChange={(e) => setParam('sort', e.target.value)} aria-label="Sort parts">
-            <option value="">Sort: default</option>
-            <option value="price_asc">Price: low to high</option>
-            <option value="price_desc">Price: high to low</option>
+        <div className="field" style={{ minWidth: 190 }}>
+          <select value={sort} onChange={(e) => setParam('sort', e.target.value)}
+                  aria-label={t('list.sortDefault')}>
+            <option value="">{t('list.sortDefault')}</option>
+            <option value="price_asc">{t('list.sortAsc')}</option>
+            <option value="price_desc">{t('list.sortDesc')}</option>
           </select>
         </div>
       </div>
 
       {loading ? (
-        <p className="dim mono">Loading parts…</p>
+        <p className="dim mono">{t('common.loading')}</p>
       ) : data.rows.length === 0 ? (
         <div className="empty">
-          <h3>Nothing here yet</h3>
-          <p className="muted">Try another category, or tell us the part and we will source it.</p>
+          <h3>{t('list.emptyTitle')}</h3>
+          <p className="muted">{t('list.emptyBody')}</p>
         </div>
       ) : (
         <>
-          <p className="mono dim" style={{ fontSize: 'var(--t-xs)' }}>{data.total} parts</p>
+          <p className="mono dim" style={{ fontSize: 'var(--t-xs)' }}>{data.total} {t('list.count')}</p>
           <div className="parts-grid" style={{ marginBottom: 'var(--s8)' }}>
             {data.rows.map((p) => <PartCard key={p.slug} part={p} />)}
           </div>

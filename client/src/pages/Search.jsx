@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../lib/api';
+import { useI18n } from '../lib/i18n';
 import { PartCard } from '../components';
 
 export default function Search() {
+  const { t } = useI18n();
   const [params] = useSearchParams();
   const q = params.get('q') || '';
   const [data, setData] = useState({ rows: [], total: 0 });
@@ -16,16 +18,18 @@ export default function Search() {
 
   return (
     <main className="wrap">
-      <div className="crumbs"><Link to="/">Home</Link> / Search</div>
-      <h1 style={{ fontSize: 'var(--t-2xl)' }}>“{q}”</h1>
+      <div className="crumbs"><Link to="/">{t('common.home')}</Link> / {t('search.title')}</div>
+      <h1 style={{ fontSize: 'var(--t-2xl)' }}>&ldquo;{q}&rdquo;</h1>
       <p className="muted" style={{ marginBottom: 'var(--s5)' }}>
-        {loading ? 'Searching…' : data.total + ' parts found'}
+        {loading ? t('search.searching') : data.total + ' ' + t('search.found')}
       </p>
       {!loading && data.rows.length === 0 ? (
         <div className="empty">
-          <h3>No match for that</h3>
-          <p className="muted">Try the part name on its own — “brake pad”, “alternator”, “clutch”.</p>
-          <Link to="/parts" className="btn btn-primary" style={{ marginTop: 'var(--s4)' }}>Browse the catalogue</Link>
+          <h3>{t('search.noneTitle')}</h3>
+          <p className="muted">{t('search.noneBody')}</p>
+          <Link to="/parts" className="btn btn-primary" style={{ marginTop: 'var(--s4)' }}>
+            {t('search.browse')}
+          </Link>
         </div>
       ) : (
         <div className="parts-grid" style={{ marginBottom: 'var(--s8)' }}>

@@ -13,7 +13,6 @@ function GoogleButton({ onCredential, onError }) {
 
   useEffect(() => {
     if (!CLIENT_ID) { setState('off'); return; }
-
     let cancelled = false;
 
     const init = () => {
@@ -49,7 +48,7 @@ function GoogleButton({ onCredential, onError }) {
   }, [onCredential, onError]);
 
   if (state === 'off') return null;
-  return <div ref={box} className="gbtn" aria-label="Sign in with Google" />;
+  return <div ref={box} className="gbtn" />;
 }
 
 function AuthShell({ mode }) {
@@ -76,10 +75,7 @@ function AuthShell({ mode }) {
       if (isSignup) await register(form.name, form.email, form.password);
       else await login(form.email, form.password);
       nav(back, { replace: true });
-    } catch (e2) {
-      setErr(e2.message);
-      setBusy(false);
-    }
+    } catch (e2) { setErr(e2.message); setBusy(false); }
   };
 
   const onGoogle = async (credential) => {
@@ -90,9 +86,15 @@ function AuthShell({ mode }) {
     } catch (e2) { setErr(e2.message); setBusy(false); }
   };
 
+  const perks = [
+    [t('auth.why1'), t('auth.why1b')],
+    [t('auth.why2'), t('auth.why2b')],
+    [t('auth.why3'), t('auth.why3b')],
+    [t('auth.why4'), t('auth.why4b')],
+  ];
+
   return (
     <main className="auth">
-      {/* Left: the form */}
       <div className="auth-panel">
         <div className="auth-inner">
           <Link to="/" className="logo" style={{ marginBottom: 'var(--s6)' }}>vrijji<i>.</i></Link>
@@ -127,9 +129,8 @@ function AuthShell({ mode }) {
                        value={form.password} onChange={set('password')}
                        autoComplete={isSignup ? 'new-password' : 'current-password'}
                        placeholder="••••••••" />
-                <button type="button" className="pw-toggle" onClick={() => setShowPw((v) => !v)}
-                        aria-label={showPw ? 'Hide password' : 'Show password'}>
-                  {showPw ? 'hide' : 'show'}
+                <button type="button" className="pw-toggle" onClick={() => setShowPw((v) => !v)}>
+                  {showPw ? t('auth.hide') : t('auth.show')}
                 </button>
               </div>
               {isSignup && <span className="dim" style={{ fontSize: 'var(--t-xs)' }}>{t('auth.pwHint')}</span>}
@@ -162,87 +163,22 @@ function AuthShell({ mode }) {
         </div>
       </div>
 
-      {/* Right: the reason to bother making an account */}
       <aside className="auth-aside">
         <div className="auth-aside-inner">
-          <span className="eyebrow" style={{ color: '#7FD4A0' }}>Why an account helps</span>
-          <h2 style={{ fontSize: 'clamp(1.5rem,2.6vw,2.1rem)', margin: 'var(--s4) 0 var(--s5)', maxWidth: '18ch' }}>
-            Order once. Never type your ward number again.
+          <span className="eyebrow" style={{ color: '#7FD4A0' }}>{t('auth.whyEyebrow')}</span>
+          <h2 style={{ fontSize: 'clamp(1.5rem,2.6vw,2.1rem)', margin: 'var(--s4) 0 var(--s5)', maxWidth: '20ch' }}>
+            {t('auth.whyTitle')}
           </h2>
           <ul className="auth-list">
-            <li><b>Your garage</b><span>Save every vehicle so parts are pre-filtered to fit.</span></li>
-            <li><b>Your address</b><span>Province, district, ward and tole, kept for next time.</span></li>
-            <li><b>Your orders</b><span>Track the India leg and the Nepal leg in one place.</span></li>
-            <li><b>Faster reorders</b><span>Filters and oil come around again. Buy them in two taps.</span></li>
+            {perks.map(([b, s]) => (
+              <li key={b}><b>{b}</b><span>{s}</span></li>
+            ))}
           </ul>
         </div>
       </aside>
-
-      <AuthStyles />
     </main>
   );
 }
 
 export const Login = () => <AuthShell mode="login" />;
 export const Signup = () => <AuthShell mode="signup" />;
-
-function AuthStyles() {
-  return (
-    <style>{`
-      .auth {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        min-height: calc(100vh - 68px);
-      }
-      .auth-panel { display: grid; place-items: center; padding: var(--s7) var(--s5); }
-      .auth-inner { width: 100%; max-width: 380px; }
-
-      .pw-wrap { position: relative; }
-      .pw-wrap input { padding-right: 62px; }
-      .pw-toggle {
-        position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
-        background: none; border: 0; cursor: pointer;
-        font-family: var(--mono); font-size: var(--t-xs); color: var(--ink-3);
-        padding: 4px 6px; letter-spacing: .04em;
-      }
-      .pw-toggle:hover { color: var(--green); }
-
-      .auth-err {
-        font-size: var(--t-sm); color: var(--red);
-        background: #FBECEB; border: 1px solid #F0CFCC;
-        border-radius: var(--r-md); padding: 10px var(--s3); margin: 0;
-      }
-
-      .auth-or {
-        display: flex; align-items: center; gap: var(--s3);
-        margin: var(--s5) 0 var(--s4);
-        font-family: var(--mono); font-size: var(--t-xs); color: var(--ink-3);
-      }
-      .auth-or::before, .auth-or::after {
-        content: ''; flex: 1; height: 1px; background: var(--line);
-      }
-      .gbtn { display: flex; justify-content: center; min-height: 44px; }
-
-      .auth-link { color: var(--green); font-weight: 500; }
-      .auth-link:hover { text-decoration: underline; }
-
-      .auth-aside { background: var(--ink); color: #fff; display: grid; place-items: center; padding: var(--s7) var(--s6); }
-      .auth-aside-inner { max-width: 400px; }
-      .auth-aside h2 { color: #fff; }
-      .auth-list { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--s4); }
-      .auth-list li { display: grid; gap: 3px; padding-left: var(--s4); position: relative; }
-      .auth-list li::before {
-        content: ''; position: absolute; left: 0; top: 9px;
-        width: 8px; height: 1.5px; background: #7FD4A0;
-      }
-      .auth-list b { font-family: var(--display); font-weight: 600; font-size: var(--t-sm); letter-spacing: -.02em; }
-      .auth-list span { font-size: var(--t-sm); color: #B9BFB9; }
-
-      @media (max-width: 860px) {
-        .auth { grid-template-columns: 1fr; min-height: 0; }
-        .auth-panel { padding: var(--s6) var(--s4); }
-        .auth-aside { padding: var(--s6) var(--s4) var(--s7); }
-      }
-    `}</style>
-  );
-}

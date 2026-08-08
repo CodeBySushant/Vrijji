@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../lib/api';
-import { npr, MODES } from '../lib/format';
+import { npr } from '../lib/format';
+import { useI18n } from '../lib/i18n';
 import { useCart } from '../lib/cart';
 import { Receipt, PartGlyph } from '../components';
 
 /* ================= Cart ================= */
 export function Cart() {
   const cart = useCart();
+  const { t, tPart } = useI18n();
   const [quote, setQuote] = useState(null);
 
   useEffect(() => {
@@ -19,10 +21,10 @@ export function Cart() {
   if (!cart.items.length) {
     return (
       <main className="wrap empty">
-        <h1 style={{ fontSize: 'var(--t-2xl)' }}>Your cart is empty</h1>
-        <p className="muted">Start with the part that brought you here.</p>
+        <h1 style={{ fontSize: 'var(--t-2xl)' }}>{t('cart.emptyTitle')}</h1>
+        <p className="muted">{t('cart.emptyBody')}</p>
         <Link to="/parts" className="btn btn-primary btn-lg" style={{ marginTop: 'var(--s4)' }}>
-          Browse the catalogue
+          {t('cart.browse')}
         </Link>
       </main>
     );
@@ -30,8 +32,8 @@ export function Cart() {
 
   return (
     <main className="wrap">
-      <div className="crumbs"><Link to="/">Home</Link> / Cart</div>
-      <h1 style={{ fontSize: 'var(--t-2xl)', marginBottom: 'var(--s5)' }}>Your cart</h1>
+      <div className="crumbs"><Link to="/">{t('common.home')}</Link> / {t('common.cart')}</div>
+      <h1 style={{ fontSize: 'var(--t-2xl)', marginBottom: 'var(--s5)' }}>{t('cart.title')}</h1>
 
       <div className="ck-grid">
         <div>
@@ -44,17 +46,14 @@ export function Cart() {
                 </div>
                 <div>
                   <div className="part-brand">{i.brand}</div>
-                  <Link to={'/p/' + i.slug} className="part-name" style={{ display: 'block' }}>{i.name}</Link>
-                  <button onClick={() => cart.remove(i.slug)}
-                          style={{ background: 'none', border: 0, padding: '6px 0', color: 'var(--ink-3)', cursor: 'pointer', fontSize: 'var(--t-xs)', fontFamily: 'var(--mono)' }}>
-                    remove
-                  </button>
+                  <Link to={'/p/' + i.slug} className="part-name" style={{ display: 'block' }}>{tPart(i.name)}</Link>
+                  <button onClick={() => cart.remove(i.slug)} className="linkish">{t('common.remove')}</button>
                 </div>
               </div>
               <div className="row">
                 <div className="field" style={{ width: 84 }}>
                   <select value={i.qty} onChange={(e) => cart.setQty(i.slug, Number(e.target.value))}
-                          aria-label={'Quantity for ' + i.name}>
+                          aria-label={t('common.qty')}>
                     {[1, 2, 3, 4, 5, 6].map((n) => <option key={n} value={n}>{n}</option>)}
                   </select>
                 </div>
@@ -66,15 +65,14 @@ export function Cart() {
           ))}
         </div>
 
-        <aside className="card" style={{ position: 'sticky', top: 92 }}>
-          <span className="eyebrow">Order total</span>
+        <aside className="card ck-side">
+          <span className="eyebrow">{t('cart.total')}</span>
           <div style={{ marginTop: 'var(--s3)' }}><Receipt quote={quote} /></div>
           <Link to="/checkout" className="btn btn-primary btn-block btn-lg" style={{ marginTop: 'var(--s4)' }}>
-            Continue to delivery
+            {t('cart.continue')}
           </Link>
         </aside>
       </div>
-      <CkStyles />
     </main>
   );
 }
@@ -83,6 +81,7 @@ export function Cart() {
 export function Checkout() {
   const cart = useCart();
   const nav = useNavigate();
+  const { t, modes } = useI18n();
   const [mode, setMode] = useState('ROAD');
   const [quote, setQuote] = useState(null);
   const [provinces, setProvinces] = useState([]);
@@ -124,15 +123,14 @@ export function Checkout() {
   if (!cart.items.length) {
     return (
       <main className="wrap empty">
-        <h1 style={{ fontSize: 'var(--t-2xl)' }}>There is nothing to check out</h1>
-        <Link to="/parts" className="btn btn-primary" style={{ marginTop: 'var(--s4)' }}>Browse parts</Link>
+        <h1 style={{ fontSize: 'var(--t-2xl)' }}>{t('co.emptyTitle')}</h1>
+        <Link to="/parts" className="btn btn-primary" style={{ marginTop: 'var(--s4)' }}>{t('co.browse')}</Link>
       </main>
     );
   }
 
   const place = async () => {
-    setErr('');
-    setBusy(true);
+    setErr(''); setBusy(true);
     try {
       const order = await api.placeOrder({
         items: cart.items.map((i) => ({ slug: i.slug, qty: i.qty })),
@@ -142,47 +140,44 @@ export function Checkout() {
       cart.clear();
       nav('/order/' + order.orderNo);
     } catch (e) {
-      setErr(e.message === 'Address incomplete'
-        ? 'Fill in every delivery field so the rider can find you.'
-        : e.message);
+      setErr(e.message === 'Address incomplete' ? t('co.incomplete') : e.message);
       setBusy(false);
     }
   };
 
   return (
     <main className="wrap">
-      <div className="crumbs"><Link to="/cart">Cart</Link> / Delivery</div>
-      <h1 style={{ fontSize: 'var(--t-2xl)', marginBottom: 'var(--s5)' }}>Where is it going?</h1>
+      <div className="crumbs"><Link to="/cart">{t('common.cart')}</Link> / {t('co.crumb')}</div>
+      <h1 style={{ fontSize: 'var(--t-2xl)', marginBottom: 'var(--s5)' }}>{t('co.title')}</h1>
 
       <div className="ck-grid">
         <div className="stack" style={{ gap: 'var(--s6)' }}>
-          {/* Address */}
           <section>
-            <span className="eyebrow">Delivery address</span>
+            <span className="eyebrow">{t('co.addr')}</span>
             <div className="stack" style={{ marginTop: 'var(--s3)' }}>
               <div className="field-row">
                 <div className="field">
-                  <label htmlFor="fn">Full name</label>
+                  <label htmlFor="fn">{t('co.name')}</label>
                   <input id="fn" value={a.fullName} onChange={set('fullName')} placeholder="Ram Bahadur Thapa" />
                 </div>
                 <div className="field">
-                  <label htmlFor="ph">Mobile number</label>
+                  <label htmlFor="ph">{t('co.phone')}</label>
                   <input id="ph" value={a.phone} onChange={set('phone')} placeholder="98XXXXXXXX" inputMode="numeric" />
                 </div>
               </div>
 
               <div className="field-row">
                 <div className="field">
-                  <label htmlFor="pr">Province</label>
+                  <label htmlFor="pr">{t('co.province')}</label>
                   <select id="pr" value={a.province} onChange={set('province')}>
-                    <option value="">Choose province</option>
+                    <option value="">{t('co.chooseProvince')}</option>
                     {provinces.map((p) => <option key={p} value={p}>{p}</option>)}
                   </select>
                 </div>
                 <div className="field">
-                  <label htmlFor="di">District</label>
+                  <label htmlFor="di">{t('co.district')}</label>
                   <select id="di" value={a.district} onChange={set('district')} disabled={!a.province}>
-                    <option value="">Choose district</option>
+                    <option value="">{t('co.chooseDistrict')}</option>
                     {districts.map((d) => <option key={d} value={d}>{d}</option>)}
                   </select>
                 </div>
@@ -190,40 +185,37 @@ export function Checkout() {
 
               <div className="field-row">
                 <div className="field">
-                  <label htmlFor="mu">Municipality</label>
+                  <label htmlFor="mu">{t('co.muni')}</label>
                   <select id="mu" value={a.municipality} onChange={set('municipality')} disabled={!a.district}>
-                    <option value="">Choose municipality</option>
+                    <option value="">{t('co.chooseMuni')}</option>
                     {munis.map((m) => <option key={m} value={m}>{m}</option>)}
                   </select>
                 </div>
                 <div className="field">
-                  <label htmlFor="wd">Ward number</label>
+                  <label htmlFor="wd">{t('co.ward')}</label>
                   <input id="wd" value={a.ward} onChange={set('ward')} placeholder="12" inputMode="numeric" />
                 </div>
               </div>
 
               <div className="field">
-                <label htmlFor="to">Tole and nearest landmark</label>
-                <input id="to" value={a.tole} onChange={set('tole')}
-                       placeholder="Gairidhara, behind Himalayan Java" />
+                <label htmlFor="to">{t('co.tole')}</label>
+                <input id="to" value={a.tole} onChange={set('tole')} placeholder="Gairidhara, Himalayan Java" />
               </div>
 
               <div className="field">
-                <label htmlFor="alt">Second number (optional)</label>
-                <input id="alt" value={a.altPhone} onChange={set('altPhone')} placeholder="Someone who can receive it" />
+                <label htmlFor="alt">{t('co.alt')}</label>
+                <input id="alt" value={a.altPhone} onChange={set('altPhone')} placeholder={t('co.altPh')} />
               </div>
             </div>
           </section>
 
-          {/* Logistics mode — the headline feature */}
           <section>
-            <span className="eyebrow">How fast should it travel?</span>
+            <span className="eyebrow">{t('co.speed')}</span>
             <div className="stack" style={{ marginTop: 'var(--s3)' }}>
-              {MODES.map((m) => (
+              {modes.map((m) => (
                 <button key={m.id} type="button"
                         className={'opt' + (mode === m.id ? ' on' : '')}
-                        onClick={() => setMode(m.id)}
-                        aria-pressed={mode === m.id}>
+                        onClick={() => setMode(m.id)} aria-pressed={mode === m.id}>
                   <span className="opt-radio" />
                   <span style={{ flex: 1, textAlign: 'left' }}>
                     <span style={{ fontFamily: 'var(--display)', fontWeight: 600, fontSize: 'var(--t-sm)' }}>{m.name}</span>
@@ -233,63 +225,36 @@ export function Checkout() {
                 </button>
               ))}
             </div>
-            <p className="dim" style={{ fontSize: 'var(--t-xs)', marginTop: 'var(--s3)' }}>
-              Shipping is not charged on this order. Once our freight rates are live,
-              each option will show its own price here before you confirm.
-            </p>
+            <p className="dim" style={{ fontSize: 'var(--t-xs)', marginTop: 'var(--s3)' }}>{t('co.freightNote')}</p>
           </section>
 
-          {/* Payment */}
           <section>
-            <span className="eyebrow">Payment</span>
+            <span className="eyebrow">{t('co.payment')}</span>
             <div className="opt on" style={{ marginTop: 'var(--s3)', cursor: 'default' }}>
               <span className="opt-radio" />
               <span style={{ flex: 1 }}>
-                <span style={{ fontFamily: 'var(--display)', fontWeight: 600, fontSize: 'var(--t-sm)' }}>Cash on delivery</span>
-                <span className="dim" style={{ display: 'block', fontSize: 'var(--t-xs)' }}>
-                  Pay the full amount when the part reaches you.
-                </span>
+                <span style={{ fontFamily: 'var(--display)', fontWeight: 600, fontSize: 'var(--t-sm)' }}>{t('co.cod')}</span>
+                <span className="dim" style={{ display: 'block', fontSize: 'var(--t-xs)' }}>{t('co.codNote')}</span>
               </span>
             </div>
           </section>
         </div>
 
-        <aside className="card" style={{ position: 'sticky', top: 92 }}>
-          <span className="eyebrow">Order total</span>
+        <aside className="card ck-side">
+          <span className="eyebrow">{t('cart.total')}</span>
           <div style={{ marginTop: 'var(--s3)' }}><Receipt quote={quote} /></div>
 
-          {err && (
-            <p style={{ color: 'var(--red)', fontSize: 'var(--t-sm)', marginTop: 'var(--s3)' }}>{err}</p>
-          )}
+          {err && <p style={{ color: 'var(--red)', fontSize: 'var(--t-sm)', marginTop: 'var(--s3)' }}>{err}</p>}
 
           <button className="btn btn-primary btn-block btn-lg" style={{ marginTop: 'var(--s4)' }}
                   onClick={place} disabled={busy}>
-            {busy ? 'Placing your order…' : 'Place order'}
+            {busy ? t('co.placing') : t('co.place')}
           </button>
           <p className="dim" style={{ fontSize: 'var(--t-xs)', marginTop: 'var(--s3)', lineHeight: 1.5 }}>
-            We will call you on {a.phone || 'your number'} to confirm before we buy the part in India.
+            {t('co.callNote1')} {a.phone || t('co.yourNumber')} {t('co.callNote2')}
           </p>
         </aside>
       </div>
-      <CkStyles />
     </main>
-  );
-}
-
-function CkStyles() {
-  return (
-    <style>{`
-      .ck-grid {
-        display: grid;
-        grid-template-columns: minmax(0,1fr) minmax(0,380px);
-        gap: var(--s7);
-        align-items: start;
-        margin-bottom: var(--s8);
-      }
-      @media (max-width: 900px) {
-        .ck-grid { grid-template-columns: 1fr; gap: var(--s5); }
-        .ck-grid aside { position: static !important; }
-      }
-    `}</style>
   );
 }

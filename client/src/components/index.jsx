@@ -3,7 +3,7 @@ import { Link, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { useCart } from '../lib/cart';
 import { useAuth } from '../lib/auth';
 import { useI18n } from '../lib/i18n';
-import { npr, stockLabel } from '../lib/format';
+import { npr } from '../lib/format';
 
 /* ------------------------------------------------------------------
    PartGlyph — line-drawn category marks, in the spirit of a workshop
@@ -108,18 +108,10 @@ function LangToggle() {
   const { lang, setLang } = useI18n();
   return (
     <div className="lang" role="group" aria-label="Language">
-      <button
-        type="button"
-        className={'lang-opt' + (lang === 'en' ? ' on' : '')}
-        onClick={() => setLang('en')}
-        aria-pressed={lang === 'en'}
-      >EN</button>
-      <button
-        type="button"
-        className={'lang-opt' + (lang === 'ne' ? ' on' : '')}
-        onClick={() => setLang('ne')}
-        aria-pressed={lang === 'ne'}
-      >\u0928\u0947\u092a\u093e\u0932\u0940</button>
+      <button type="button" className={'lang-opt' + (lang === 'en' ? ' on' : '')}
+              onClick={() => setLang('en')} aria-pressed={lang === 'en'}>EN</button>
+      <button type="button" className={'lang-opt lang-ne' + (lang === 'ne' ? ' on' : '')}
+              onClick={() => setLang('ne')} aria-pressed={lang === 'ne'}>नेपाली</button>
     </div>
   );
 }
@@ -157,14 +149,8 @@ function AccountMenu() {
 
   return (
     <div className="acct" ref={ref}>
-      <button
-        type="button"
-        className="avatar"
-        onClick={() => setOpen((v) => !v)}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-label={t('nav.account')}
-      >
+      <button type="button" className="avatar" onClick={() => setOpen((v) => !v)}
+              aria-haspopup="menu" aria-expanded={open} aria-label={t('nav.account')}>
         {user.avatarUrl
           ? <img src={user.avatarUrl} alt="" referrerPolicy="no-referrer" />
           : <span>{initial}</span>}
@@ -173,61 +159,80 @@ function AccountMenu() {
       {open && (
         <div className="acct-menu" role="menu">
           <div className="acct-head">
-            <strong>{user.name || 'Your account'}</strong>
+            <strong>{user.name || t('nav.account')}</strong>
             <span>{user.email}</span>
           </div>
           <Link to="/track" role="menuitem" onClick={() => setOpen(false)}>{t('nav.orders')}</Link>
-          <button
-            type="button"
-            role="menuitem"
-            onClick={async () => { setOpen(false); await logout(); nav('/'); }}
-          >{t('nav.signout')}</button>
+          <button type="button" role="menuitem"
+                  onClick={async () => { setOpen(false); await logout(); nav('/'); }}>
+            {t('nav.signout')}
+          </button>
         </div>
       )}
     </div>
   );
 }
 
-/* ---------- Header ---------- */
+/* ---------- Header ----------
+   Order: burger, logo, nav, search, language, cart, account.
+   Search is the only flexible element and holds a 200px floor, so the
+   controls beside it cannot squeeze it into a stub. Below 1080px the nav
+   moves into a drawer to give the search room back. */
 export function Header() {
   const { count } = useCart();
   const { t } = useI18n();
   const [q, setQ] = useState('');
+  const [menu, setMenu] = useState(false);
   const nav = useNavigate();
+  const loc = useLocation();
+
+  useEffect(() => { setMenu(false); }, [loc.pathname]);
 
   const submit = (e) => {
     e.preventDefault();
-    if (q.trim()) nav('/search?q=' + encodeURIComponent(q.trim()));
+    if (q.trim()) { nav('/search?q=' + encodeURIComponent(q.trim())); setMenu(false); }
   };
+
+  const links = [
+    ['/parts', t('nav.parts')],
+    ['/how-it-works', t('nav.how')],
+    ['/shipping', t('nav.shipping')],
+    ['/track', t('nav.track')],
+  ];
 
   return (
     <header className="hdr">
       <div className="wrap hdr-inner">
-        <Link to="/" className="logo" aria-label="Vrijji home">
-          vrijji<i>.</i>
-        </Link>
+        <button className="burger" onClick={() => setMenu((v) => !v)}
+                aria-label="Menu" aria-expanded={menu}>
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6">
+            {menu
+              ? <path d="M5 5l10 10M15 5L5 15" strokeLinecap="round" />
+              : <path d="M3 6h14M3 10h14M3 14h14" strokeLinecap="round" />}
+          </svg>
+        </button>
+
+        <Link to="/" className="logo" aria-label="Vrijji home">vrijji<i>.</i></Link>
 
         <nav className="nav">
-          <NavLink to="/parts" className={({ isActive }) => (isActive ? 'on' : '')}>{t('nav.parts')}</NavLink>
-          <NavLink to="/how-it-works" className={({ isActive }) => (isActive ? 'on' : '')}>{t('nav.how')}</NavLink>
-          <NavLink to="/shipping" className={({ isActive }) => (isActive ? 'on' : '')}>{t('nav.shipping')}</NavLink>
-          <NavLink to="/track" className={({ isActive }) => (isActive ? 'on' : '')}>{t('nav.track')}</NavLink>
+          {links.map(([to, label]) => (
+            <NavLink key={to} to={to} className={({ isActive }) => (isActive ? 'on' : '')}>
+              {label}
+            </NavLink>
+          ))}
         </nav>
 
         <form className="hdr-search" onSubmit={submit} role="search">
           <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6">
             <circle cx="7" cy="7" r="5" /><path d="M11 11l4 4" strokeLinecap="round" />
           </svg>
-          <input
-            value={q} onChange={(e) => setQ(e.target.value)}
-            placeholder={t('search.placeholder')}
-            aria-label={t('search.placeholder')}
-          />
+          <input value={q} onChange={(e) => setQ(e.target.value)}
+                 placeholder={t('search.placeholder')} aria-label={t('search.aria')} />
         </form>
 
         <LangToggle />
 
-        <Link to="/cart" className="cart-btn" aria-label={t('common.cart') + ', ' + count}>
+        <Link to="/cart" className="cart-btn" aria-label={t('common.cart')}>
           <svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5">
             <path d="M2 3h2.5l2 10h9l2-7H6" strokeLinecap="round" strokeLinejoin="round" />
             <circle cx="8" cy="17" r="1.3" /><circle cx="15" cy="17" r="1.3" />
@@ -237,12 +242,31 @@ export function Header() {
 
         <AccountMenu />
       </div>
+
+      {menu && (
+        <div className="drawer">
+          <div className="wrap">
+            <form onSubmit={submit} role="search" className="drawer-search">
+              <input value={q} onChange={(e) => setQ(e.target.value)}
+                     placeholder={t('search.placeholder')} aria-label={t('search.aria')} />
+            </form>
+            <nav>
+              {links.map(([to, label]) => (
+                <NavLink key={to} to={to} className={({ isActive }) => (isActive ? 'on' : '')}>
+                  {label}
+                </NavLink>
+              ))}
+            </nav>
+          </div>
+        </div>
+      )}
     </header>
   );
 }
 
 /* ---------- Footer ---------- */
 export function Footer() {
+  const { t } = useI18n();
   return (
     <footer className="ftr">
       <div className="wrap">
@@ -250,58 +274,70 @@ export function Footer() {
           <div>
             <div className="logo" style={{ marginBottom: 'var(--s3)' }}>vrijji<i>.</i></div>
             <p className="muted" style={{ fontSize: 'var(--t-sm)', maxWidth: '34ch', margin: 0 }}>
-              Genuine spare parts from India, delivered to your ward in Nepal.
-              One price, no surprises at the door.
+              {t('ftr.tagline')}
             </p>
           </div>
           <div>
-            <h4>Shop</h4>
+            <h4>{t('ftr.shop')}</h4>
             <ul>
-              <li><Link to="/parts">All parts</Link></li>
-              <li><Link to="/parts?category=brakes">Brakes</Link></li>
-              <li><Link to="/parts?category=filters">Filters</Link></li>
-              <li><Link to="/parts?category=electrical">Electrical</Link></li>
+              <li><Link to="/parts">{t('ftr.allParts')}</Link></li>
+              <li><Link to="/parts?category=brakes">{t('cat.brakes')}</Link></li>
+              <li><Link to="/parts?category=filters">{t('cat.filters')}</Link></li>
+              <li><Link to="/parts?category=electrical">{t('cat.electrical')}</Link></li>
             </ul>
           </div>
           <div>
-            <h4>Ordering</h4>
+            <h4>{t('ftr.ordering')}</h4>
             <ul>
-              <li><Link to="/how-it-works">How it works</Link></li>
-              <li><Link to="/shipping">Shipping options</Link></li>
-              <li><Link to="/duties">Duties and taxes</Link></li>
-              <li><Link to="/track">Track an order</Link></li>
+              <li><Link to="/how-it-works">{t('nav.how')}</Link></li>
+              <li><Link to="/shipping">{t('nav.shipping')}</Link></li>
+              <li><Link to="/duties">{t('ftr.duties')}</Link></li>
+              <li><Link to="/track">{t('nav.track')}</Link></li>
             </ul>
           </div>
           <div>
-            <h4>Company</h4>
+            <h4>{t('ftr.company')}</h4>
             <ul>
-              <li><Link to="/about">About Vrijji</Link></li>
-              <li><a href="tel:+9779800000000">Call us</a></li>
-              <li><a href="https://wa.me/9779800000000">WhatsApp</a></li>
+              <li><Link to="/about">{t('ftr.about')}</Link></li>
+              <li><a href="tel:+9779800000000">{t('ftr.call')}</a></li>
+              <li><a href="https://wa.me/9779800000000">{t('ftr.wa')}</a></li>
             </ul>
           </div>
         </div>
         <div className="ftr-base">
           <span>© {new Date().getFullYear()} Vrijji</span>
-          <span>Sourced through boodmo.com, India</span>
+          <span>{t('ftr.sourced')}</span>
         </div>
       </div>
     </footer>
   );
 }
 
+/* ---------- Stock label ---------- */
+export function useStock() {
+  const { t } = useI18n();
+  return (n) => {
+    if (n <= 0) return { cls: 'out', text: t('stock.out') };
+    if (n <= 2) return { cls: 'low', text: `${t('stock.low')} ${n} ${t('stock.lowSuffix')}` };
+    return { cls: 'in', text: t('stock.in') };
+  };
+}
+
 /* ---------- Part card ---------- */
 export function PartCard({ part }) {
-  const s = stockLabel(part.stock);
+  const { t, tPart } = useI18n();
+  const stock = useStock();
+  const s = stock(part.stock);
+
   return (
     <Link to={'/p/' + part.slug} className="part">
       <div className="part-fig"><PartGlyph category={part.category} /></div>
       <div className="part-body">
         <span className="part-brand">{part.brand}</span>
-        <span className="part-name">{part.name}</span>
+        <span className="part-name">{tPart(part.name)}</span>
         <span className={'stock ' + s.cls}>{s.text}</span>
         <span className="part-price">
-          {npr(part.priceNpr)} <small>· {part.etaDays}d in India</small>
+          {npr(part.priceNpr)} <small>· {part.etaDays}{t('part.eta')}</small>
         </span>
       </div>
     </Link>
@@ -310,6 +346,7 @@ export function PartCard({ part }) {
 
 /* ---------- Receipt: the signature element ---------- */
 export function Receipt({ quote, note = true }) {
+  const { t } = useI18n();
   if (!quote) return null;
   return (
     <div className="receipt">
@@ -317,25 +354,17 @@ export function Receipt({ quote, note = true }) {
         const live = row.always || row.enabled;
         return (
           <div key={row.key} className={'receipt-row' + (live ? '' : ' pending')}>
-            <span className="receipt-label">{row.label}</span>
+            <span className="receipt-label">{t('r.' + row.key)}</span>
             <span className="receipt-dots" />
-            <span className="receipt-val">
-              {live ? npr(row.npr) : 'not yet applied'}
-            </span>
+            <span className="receipt-val">{live ? npr(row.npr) : t('r.pending')}</span>
           </div>
         );
       })}
       <div className="receipt-total">
-        <span>You pay</span>
+        <span>{t('r.total')}</span>
         <span>{npr(quote.total)}</span>
       </div>
-      {note && (
-        <p className="receipt-note">
-          Converted from the Indian price at {quote.fxRate} NPR to the rupee.
-          Shipping, customs duty and VAT are not charged on this order yet —
-          when they are, every one of them will appear on this list before you confirm.
-        </p>
-      )}
+      {note && <p className="receipt-note">{t('r.note')}</p>}
     </div>
   );
 }

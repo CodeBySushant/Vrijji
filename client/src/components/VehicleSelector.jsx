@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../lib/api';
+import { useI18n } from '../lib/i18n';
 
 const KEY = 'vrijji.vehicle';
 
@@ -8,12 +9,11 @@ export function readVehicle() {
   try { return JSON.parse(sessionStorage.getItem(KEY)); } catch { return null; }
 }
 
-/**
- * Cascading vehicle picker. Each step only appears once the previous one is
- * answered, so the form never shows a dropdown you cannot yet use.
- */
+/** Cascading vehicle picker. Each step only appears once the previous one is
+ *  answered, so the form never shows a dropdown you cannot yet use. */
 export default function VehicleSelector({ compact = false }) {
   const nav = useNavigate();
+  const { t } = useI18n();
   const [brands, setBrands] = useState([]);
   const [models, setModels] = useState([]);
   const [years, setYears] = useState([]);
@@ -45,7 +45,8 @@ export default function VehicleSelector({ compact = false }) {
     });
   };
 
-  const ready = v.brand && v.model && v.year && v.variant;
+  const done = [v.brand, v.model, v.year, v.variant].filter(Boolean).length;
+  const ready = done === 4;
 
   const go = () => {
     sessionStorage.setItem(KEY, JSON.stringify(v));
@@ -55,24 +56,24 @@ export default function VehicleSelector({ compact = false }) {
   return (
     <div className="plate">
       <div className="plate-head">
-        <h3>Find parts for your car</h3>
-        <span>{ready ? 'ready' : 'step ' + ([v.brand, v.model, v.year, v.variant].filter(Boolean).length + 1) + ' of 4'}</span>
+        <h3>{t('vs.title')}</h3>
+        <span>{ready ? t('vs.ready') : `${t('vs.step')} ${done + 1} ${t('vs.of')} 4`}</span>
       </div>
 
       <div className="plate-body">
         <div className="field">
-          <label htmlFor="vs-brand">Make</label>
+          <label htmlFor="vs-brand">{t('vs.make')}</label>
           <select id="vs-brand" value={v.brand} onChange={set('brand')}>
-            <option value="">Choose a make</option>
+            <option value="">{t('vs.chooseMake')}</option>
             {brands.map((b) => <option key={b.name} value={b.name}>{b.name}</option>)}
           </select>
         </div>
 
         {v.brand && (
           <div className="field step-in">
-            <label htmlFor="vs-model">Model</label>
+            <label htmlFor="vs-model">{t('vs.model')}</label>
             <select id="vs-model" value={v.model} onChange={set('model')}>
-              <option value="">Choose a model</option>
+              <option value="">{t('vs.chooseModel')}</option>
               {models.map((m) => <option key={m.name} value={m.name}>{m.name}</option>)}
             </select>
           </div>
@@ -81,16 +82,16 @@ export default function VehicleSelector({ compact = false }) {
         {v.model && (
           <div className="field-row step-in">
             <div className="field">
-              <label htmlFor="vs-year">Year</label>
+              <label htmlFor="vs-year">{t('vs.year')}</label>
               <select id="vs-year" value={v.year} onChange={set('year')}>
-                <option value="">Year</option>
+                <option value="">{t('vs.year')}</option>
                 {years.map((y) => <option key={y} value={y}>{y}</option>)}
               </select>
             </div>
             <div className="field">
-              <label htmlFor="vs-variant">Engine</label>
+              <label htmlFor="vs-variant">{t('vs.engine')}</label>
               <select id="vs-variant" value={v.variant} onChange={set('variant')}>
-                <option value="">Engine</option>
+                <option value="">{t('vs.engine')}</option>
                 {variants.map((x) => <option key={x} value={x}>{x}</option>)}
               </select>
             </div>
@@ -98,13 +99,12 @@ export default function VehicleSelector({ compact = false }) {
         )}
 
         <button className="btn btn-primary btn-block btn-lg" disabled={!ready} onClick={go}>
-          {ready ? 'Show parts that fit' : 'Complete all four steps'}
+          {ready ? t('vs.go') : t('vs.incomplete')}
         </button>
 
         {!compact && (
           <p className="dim" style={{ fontSize: 'var(--t-xs)', margin: 0, lineHeight: 1.5 }}>
-            Not sure of the engine? Check the plate under the bonnet, or send us a
-            photo of your bluebook on WhatsApp and we will find it.
+            {t('vs.help')}
           </p>
         )}
       </div>
