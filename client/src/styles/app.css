@@ -97,12 +97,8 @@ img { max-width: 100%; display: block; }
   align-items: center;
   gap: var(--s2);
 }
-.eyebrow::before {
-  content: '';
-  width: 18px; height: 1px;
-  background: var(--green);
-  flex: none;
-}
+/* The eyebrow used to carry a small green rule before the text. It read as a
+   stray dash rather than as structure, so the label now stands on its own. */
 
 /* ---------- Buttons ---------- */
 .btn {
@@ -433,6 +429,65 @@ img { max-width: 100%; display: block; }
 .cat-blurb { font-size: var(--t-sm); color: var(--ink-2); margin-top: var(--s1); }
 .cat-count { font-family: var(--mono); font-size: var(--t-xs); color: var(--ink-3); }
 
+/* ---------- Category tiles ----------
+   Icon-led cards. The icon is the scanning cue, the name confirms it, and the
+   count tells you whether it is worth a click. Green washes in on hover so the
+   whole tile reads as one target rather than a card with a link inside it. */
+.tile-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--s3);
+}
+.tile {
+  position: relative;
+  display: flex; flex-direction: column; align-items: flex-start;
+  gap: 6px;
+  padding: var(--s4);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  transition: border-color .22s var(--ease), transform .22s var(--ease),
+              box-shadow .22s var(--ease);
+}
+.tile::after {
+  content: '';
+  position: absolute; inset: 0;
+  background: var(--green-pale);
+  opacity: 0;
+  transition: opacity .22s var(--ease);
+}
+.tile > * { position: relative; z-index: 1; }
+.tile:hover {
+  border-color: var(--green);
+  transform: translateY(-3px);
+  box-shadow: var(--sh-md);
+}
+.tile:hover::after { opacity: 1; }
+
+.tile-fig {
+  display: grid; place-items: center;
+  width: 56px; height: 56px;
+  margin-bottom: var(--s2);
+  border-radius: var(--r-md);
+  background: var(--paper-2);
+  color: var(--green);
+  transition: background .22s var(--ease), color .22s var(--ease);
+}
+.tile:hover .tile-fig { background: var(--green); color: #fff; }
+
+.tile-name {
+  font-family: var(--display); font-weight: 600;
+  font-size: var(--t-md); letter-spacing: -.03em; line-height: 1.2;
+}
+.tile-blurb {
+  font-size: var(--t-sm); color: var(--ink-2); line-height: 1.5;
+}
+.tile-count {
+  font-family: var(--mono); font-size: var(--t-xs);
+  color: var(--ink-3); margin-top: auto; padding-top: var(--s2);
+}
+
 /* ---------- Part cards ---------- */
 .parts-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s4); }
 .part {
@@ -548,6 +603,45 @@ img { max-width: 100%; display: block; }
   font-family: var(--mono); font-size: var(--t-xs); color: var(--ink-3);
 }
 
+/* ---------- Social links ----------
+   `.ftr ul` sets display:grid and outranks a bare `.socials`, so the element
+   selector is needed here to win the cascade without !important.
+
+   Each tile gets its brand colour through a --brand custom property set inline.
+   At rest the glyph carries the colour against white; on hover the tile fills
+   with it and lifts on a shadow tinted the same hue. One rule, three brands. */
+ul.socials {
+  list-style: none; padding: 0;
+  margin: var(--s4) 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.socials a {
+  width: 40px; height: 40px;
+  display: grid; place-items: center;
+  border-radius: var(--r-full);
+  background: var(--paper);
+  border: 1px solid var(--line-2);
+  color: var(--brand, var(--ink-2));
+  transition: background-color .24s var(--ease), border-color .24s var(--ease),
+              color .24s var(--ease), transform .24s var(--ease),
+              box-shadow .24s var(--ease);
+}
+.socials a:hover {
+  /* --brand-fill is only set for Instagram, whose mark is a gradient. Everything
+     else falls back to its flat brand colour. */
+  background: var(--brand-fill, var(--brand, var(--green)));
+  border-color: var(--brand, var(--green));
+  color: #fff;
+  transform: translateY(-2px);
+  /* colour-mix keeps the shadow tied to the brand hue without a second value
+     per icon; browsers without it simply get no tint. */
+  box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--brand, #000) 60%, transparent);
+}
+.socials a:active { transform: translateY(0); }
+.socials a:focus-visible { outline: 2px solid var(--brand, var(--green)); outline-offset: 3px; }
+
 /* ---------- Utility ---------- */
 .mono { font-family: var(--mono); }
 .muted { color: var(--ink-2); }
@@ -594,11 +688,13 @@ img { max-width: 100%; display: block; }
   .hero-grid { grid-template-columns: 1fr; gap: var(--s6); }
   .cat-grid { grid-template-columns: repeat(2, 1fr); }
   .parts-grid { grid-template-columns: repeat(3, 1fr); }
+  .tile-grid { grid-template-columns: repeat(3, 1fr); }
   .ftr-grid { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 720px) {
   .band { padding-block: var(--s7); }
   .parts-grid { grid-template-columns: repeat(2, 1fr); gap: var(--s3); }
+  .tile-grid { grid-template-columns: repeat(2, 1fr); gap: var(--s3); }
   .modes { flex-direction: column; }
   .mode { border-right: 0; border-bottom: 1px solid var(--line); }
   .mode:last-child { border-bottom: 0; }
@@ -612,6 +708,7 @@ img { max-width: 100%; display: block; }
 @media (max-width: 420px) {
   .cat-grid { grid-template-columns: 1fr; }
   .parts-grid { grid-template-columns: 1fr; }
+  .tile-grid { grid-template-columns: 1fr; }
 }
 
 @media (prefers-reduced-motion: reduce) {

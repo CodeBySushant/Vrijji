@@ -4,7 +4,11 @@ const { VEHICLES, CATEGORIES, PARTS } = require('../data/catalog');
 // Local dataset. Guarantees the demo runs with no external dependency.
 class MockProvider extends CatalogProvider {
   async getBrands() {
-    return VEHICLES.map((v) => ({ name: v.brand, models: v.models.length }));
+    return VEHICLES.map((v) => ({
+      name: v.brand,
+      models: v.models.length,
+      popular: Boolean(v.popular),
+    }));
   }
   async getModels(brand) {
     const v = VEHICLES.find((x) => x.brand === brand);

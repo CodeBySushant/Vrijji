@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import VehicleSelector from '../components/VehicleSelector';
+import CategoryIcon from '../components/CategoryIcon';
 import { PartCard, Reveal } from '../components';
 
 export default function Home() {
@@ -61,14 +62,13 @@ export default function Home() {
           </Reveal>
 
           <Reveal delay={80}>
-            <div className="cat-grid">
+            <div className="tile-grid">
               {cats.map((c) => (
-                <Link key={c.id} to={'/parts?category=' + c.id} className="cat">
-                  <div>
-                    <div className="cat-name">{tCat(c.id)}</div>
-                    <div className="cat-blurb">{tCatBlurb(c.id)}</div>
-                  </div>
-                  <div className="cat-count">{c.count} {t('list.count')}</div>
+                <Link key={c.id} to={'/parts?category=' + c.id} className="tile">
+                  <span className="tile-fig"><CategoryIcon id={c.id} /></span>
+                  <span className="tile-name">{tCat(c.id)}</span>
+                  <span className="tile-blurb">{tCatBlurb(c.id)}</span>
+                  <span className="tile-count">{c.count} {t('list.count')}</span>
                 </Link>
               ))}
             </div>

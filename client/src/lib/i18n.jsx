@@ -22,6 +22,8 @@ const en = {
   'common.home': 'Home',
   'common.back': 'Back to the shop',
 
+  'vs.popularMakes': 'Popular carmakers',
+  'vs.allMakes': 'All carmakers, A-Z',
   'hero.eyebrow': 'India to Nepal · genuine parts',
   'hero.title1': 'Genuine Indian car parts,',
   'hero.title2': 'landed in',
@@ -219,6 +221,8 @@ const ne = {
   'common.home': 'गृहपृष्ठ',
   'common.back': 'पसलमा फर्कनुहोस्',
 
+  'vs.popularMakes': 'लोकप्रिय कार निर्माता',
+  'vs.allMakes': 'सबै कार निर्माता, अ-ज्ञ',
   'hero.eyebrow': 'भारतबाट नेपाल · असली पार्ट्स',
   'hero.title1': 'असली भारतीय कार पार्ट्स,',
   'hero.title2': 'सिधै',

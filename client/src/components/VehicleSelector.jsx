@@ -45,6 +45,13 @@ export default function VehicleSelector({ compact = false }) {
     });
   };
 
+  // The popular set keeps the order the catalogue defines; everything else is
+  // sorted so it behaves like an index.
+  const popular = brands.filter((b) => b.popular);
+  const rest = [...brands.filter((b) => !b.popular)].sort((a, b) =>
+    a.name.localeCompare(b.name)
+  );
+
   const done = [v.brand, v.model, v.year, v.variant].filter(Boolean).length;
   const ready = done === 4;
 
@@ -65,7 +72,19 @@ export default function VehicleSelector({ compact = false }) {
           <label htmlFor="vs-brand">{t('vs.make')}</label>
           <select id="vs-brand" value={v.brand} onChange={set('brand')}>
             <option value="">{t('vs.chooseMake')}</option>
-            {brands.map((b) => <option key={b.name} value={b.name}>{b.name}</option>)}
+            {/* Grouped rather than one flat list of 39 — the makers that cover
+                most of the Nepal market surface first, the rest stay findable
+                alphabetically underneath. */}
+            {popular.length > 0 && (
+              <optgroup label={t('vs.popularMakes')}>
+                {popular.map((b) => <option key={b.name} value={b.name}>{b.name}</option>)}
+              </optgroup>
+            )}
+            {rest.length > 0 && (
+              <optgroup label={t('vs.allMakes')}>
+                {rest.map((b) => <option key={b.name} value={b.name}>{b.name}</option>)}
+              </optgroup>
+            )}
           </select>
         </div>
 
