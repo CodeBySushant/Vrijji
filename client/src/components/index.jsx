@@ -114,14 +114,6 @@ export function Header() {
 
   return (
     <>
-      <div className="ticker">
-        <div className="wrap ticker-inner">
-          <span>Delivering to all 7 provinces</span>
-          <span>Pay cash when it arrives</span>
-          <span>Priced in rupees at <b>1 INR = 1.60 NPR</b></span>
-        </div>
-      </div>
-
       <header className="hdr">
         <div className="wrap hdr-inner">
           <Link to="/" className="logo" aria-label="Vrijji home">

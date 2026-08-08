@@ -24,13 +24,13 @@ export default function Home() {
           <div>
             <span className="eyebrow">India to Nepal · genuine parts</span>
             <h1>
-              The part is in India.<br />
-              Your car is <em>here</em>.
+              Genuine Indian car parts,<br />
+              landed in <em>Nepal</em>.
             </h1>
             <p className="lede">
-              Order any genuine spare part from India's largest catalogue and we
-              bring it to your ward. You see one price in rupees, choose how fast
-              it travels, and pay cash when it reaches your hand.
+              Search by part number, product name or vehicle. We buy from verified
+              boodmo vendors, clear customs, and deliver to your door in Kathmandu
+              or your district.
             </p>
 
             <div className="modes" role="list">

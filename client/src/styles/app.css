@@ -137,18 +137,6 @@ img { max-width: 100%; display: block; }
 .btn-lg { padding: 16px var(--s5); font-size: var(--t-base); }
 
 /* ---------- Header ---------- */
-.ticker {
-  background: var(--ink);
-  color: #fff;
-  font-family: var(--mono);
-  font-size: var(--t-xs);
-  letter-spacing: .06em;
-  padding: 9px 0;
-  overflow: hidden;
-}
-.ticker-inner { display: flex; gap: var(--s5); align-items: center; flex-wrap: wrap; }
-.ticker b { color: #7FD4A0; font-weight: 500; }
-
 .hdr {
   position: sticky; top: 0; z-index: 50;
   background: rgba(255,255,255,.92);
