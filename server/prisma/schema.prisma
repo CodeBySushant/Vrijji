@@ -109,6 +109,10 @@ model Order {
   advanceNpr  Int   @default(0)
   codDueNpr   Int
 
+  // Full receipt as the customer saw it, including which charges were
+  // switched on at the time. Never recomputed.
+  quoteSnapshot Json?
+
   placedAt   DateTime    @default(now())
   items      OrderItem[]
   shipments  Shipment[]

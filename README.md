@@ -38,9 +38,33 @@ npx prisma db push
 npx prisma studio
 ```
 
-Orders currently live in an in-memory Map in `src/routes/orders.js` so the demo
-runs without a database. The object shape mirrors the Prisma models exactly, so
-switching over is a straight swap.
+### Storage switch
+
+Orders persist to MySQL when `DATABASE_URL` is set, and fall back to an
+in-memory store when it is not — so a demo can never fail because the database
+is unreachable. Both paths go through `src/store/orderStore.js` and return an
+identical shape.
+
+Check which one is live:
+
+```bash
+curl localhost:4000/api/health
+# -> {"storage":"mysql"}  or  {"storage":"memory"}
+```
+
+### First-time setup
+
+```bash
+cd server
+# put your connection string in .env:
+# DATABASE_URL="mysql://root:yourpassword@localhost:3306/vrijji"
+npm run db:push     # create every table
+npm run db:seed     # pricing settings + 60 Nepal municipalities
+npm run db:studio   # browse the data
+```
+
+`db:seed` never overwrites rates an admin has already edited, so it is safe to
+re-run. Use `npm run db:reset` to wipe and rebuild during development.
 
 ## Pricing
 
