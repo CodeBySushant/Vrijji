@@ -2,6 +2,7 @@ const router = require('express').Router();
 const { provider } = require('../catalog');
 const { priceOrder } = require('../pricing');
 const { orderStore } = require('../store/orderStore');
+const { requireAdmin } = require('../middleware/requireAdmin');
 
 const REQUIRED = ['fullName', 'phone', 'province', 'district', 'municipality', 'ward', 'tole'];
 
@@ -14,6 +15,8 @@ async function resolveLines(items) {
   }
   return lines;
 }
+
+/* ---------------------------------------------------------------- public */
 
 router.post('/', async (req, res, next) => {
   try {
@@ -39,6 +42,10 @@ router.post('/', async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+// Tracking by order number. Public by design — a customer checking their own
+// order has no account in the MVP, and the number is the only thing they hold.
+// This is safe only because order numbers are high-entropy and unguessable;
+// if account-based orders land, scope this to the signed-in user instead.
 router.get('/:orderNo', async (req, res, next) => {
   try {
     const order = await orderStore.findByNo(req.params.orderNo.toUpperCase());
@@ -47,8 +54,14 @@ router.get('/:orderNo', async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
-// Ops endpoints — the admin panel will sit on these.
-router.get('/', async (req, res, next) => {
+/* ------------------------------------------------------------ operators */
+//
+// These two used to be open. Listing every order exposed every customer's name,
+// phone number and delivery address, and the status endpoint let anyone mark any
+// order delivered. The operations panel calls /api/admin/orders instead; these
+// stay for compatibility but now require the same admin session.
+
+router.get('/', requireAdmin, async (req, res, next) => {
   try {
     res.json(await orderStore.list({
       limit: Number(req.query.limit) || 50,
@@ -57,7 +70,7 @@ router.get('/', async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
-router.patch('/:orderNo/status', async (req, res, next) => {
+router.patch('/:orderNo/status', requireAdmin, async (req, res, next) => {
   try {
     const updated = await orderStore.setStatus(req.params.orderNo.toUpperCase(), {
       statusIndia: req.body.statusIndia,

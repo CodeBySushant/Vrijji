@@ -9,12 +9,19 @@ const { prisma, hasDb } = require('../db');
 const INDIA_STEPS = ['PLACED', 'PROCURING', 'SUPPLIER_SHIPPED', 'AT_HUB'];
 const NEPAL_STEPS = ['EXPORT_READY', 'IN_TRANSIT', 'CUSTOMS', 'OUT_FOR_DELIVERY', 'DELIVERED'];
 
+// Two random digits on top of a millisecond timestamp is not enough entropy:
+// orders placed in the same millisecond collide, which silently overwrites a
+// row in the memory store and trips the unique constraint under Prisma. Four
+// base36 characters (1.6m combinations) makes that vanishingly unlikely while
+// keeping the number short enough to read down a phone line.
+const ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'; // no 0/1/I/O — misread aloud
+
 function makeOrderNo() {
-  return (
-    'VJ' +
-    Date.now().toString(36).toUpperCase().slice(-6) +
-    Math.floor(Math.random() * 90 + 10)
-  );
+  let suffix = '';
+  for (let i = 0; i < 4; i++) {
+    suffix += ALPHABET[Math.floor(Math.random() * ALPHABET.length)];
+  }
+  return 'VJ' + Date.now().toString(36).toUpperCase().slice(-5) + suffix;
 }
 
 /** The single response shape the API returns, whichever store produced it. */
@@ -36,7 +43,19 @@ function shape(row) {
 
 /* ---------------------------------------------------------------- Prisma */
 class PrismaOrderStore {
-  async create({ lines, quote, mode, address, advanceNpr }) {
+  async create(input) {
+    // P2002 is Prisma's unique-constraint violation. On the astronomically
+    // unlikely order-number clash, generate another and retry.
+    for (let attempt = 0; attempt < 5; attempt++) {
+      try {
+        return await this.#insert(input);
+      } catch (e) {
+        if (e.code !== 'P2002' || attempt === 4) throw e;
+      }
+    }
+  }
+
+  async #insert({ lines, quote, mode, address, advanceNpr }) {
     const orderNo = makeOrderNo();
 
     const row = await prisma.order.create({
@@ -139,7 +158,11 @@ class MemoryOrderStore {
   #rows = new Map();
 
   async create({ lines, quote, mode, address, advanceNpr }) {
-    const orderNo = makeOrderNo();
+    // Retry rather than trusting entropy alone — a duplicate here would
+    // silently overwrite another customer's order.
+    let orderNo = makeOrderNo();
+    while (this.#rows.has(orderNo)) orderNo = makeOrderNo();
+
     const row = {
       orderNo,
       placedAt: new Date().toISOString(),
@@ -185,6 +208,15 @@ class MemoryOrderStore {
     if (!row) return null;
     if (statusIndia) row.statusIndia = statusIndia;
     if (statusNepal) row.statusNepal = statusNepal;
+    return shape(row);
+  }
+
+  /** Demo-seed support only, so seeded orders can carry a realistic age.
+   *  Deliberately absent from PrismaOrderStore — a real order is never moved. */
+  async backdate(orderNo, placedAt) {
+    const row = this.#rows.get(orderNo);
+    if (!row) return null;
+    row.placedAt = placedAt;
     return shape(row);
   }
 }

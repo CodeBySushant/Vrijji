@@ -9,6 +9,7 @@ import { Cart, Checkout } from './pages/Checkout';
 import { Order, Track } from './pages/Order';
 import { HowItWorks, Shipping, Duties, About, NotFound } from './pages/Content';
 import { Login, Signup } from './pages/Auth';
+import AdminApp from './admin/AdminApp';
 
 function ScrollTop() {
   const { pathname } = useLocation();
@@ -18,7 +19,19 @@ function ScrollTop() {
 
 export default function App() {
   const { pathname } = useLocation();
-  // Auth pages own the full viewport — no site chrome around them.
+
+  // The operations panel is effectively a second application that happens to
+  // share the bundle. It renders none of the storefront chrome and is reachable
+  // only by typing /admin — nothing on the customer-facing site links to it.
+  if (pathname === '/admin' || pathname.startsWith('/admin/')) {
+    return (
+      <Routes>
+        <Route path="/admin/*" element={<AdminApp />} />
+      </Routes>
+    );
+  }
+
+  // Auth pages own the full viewport too.
   const bare = pathname === '/login' || pathname === '/signup';
 
   return (
