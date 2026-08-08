@@ -8,6 +8,7 @@ import Product from './pages/Product';
 import { Cart, Checkout } from './pages/Checkout';
 import { Order, Track } from './pages/Order';
 import { HowItWorks, Shipping, Duties, About, NotFound } from './pages/Content';
+import { Login, Signup } from './pages/Auth';
 
 function ScrollTop() {
   const { pathname } = useLocation();
@@ -29,6 +30,8 @@ export default function App() {
         <Route path="/checkout" element={<Checkout />} />
         <Route path="/order/:orderNo" element={<Order />} />
         <Route path="/track" element={<Track />} />
+        <Route path="/login" element={<Login />} />
+        <Route path="/signup" element={<Signup />} />
         <Route path="/how-it-works" element={<HowItWorks />} />
         <Route path="/shipping" element={<Shipping />} />
         <Route path="/duties" element={<Duties />} />
