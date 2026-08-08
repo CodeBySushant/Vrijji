@@ -17,10 +17,14 @@ function ScrollTop() {
 }
 
 export default function App() {
+  const { pathname } = useLocation();
+  // Auth pages own the full viewport — no site chrome around them.
+  const bare = pathname === '/login' || pathname === '/signup';
+
   return (
     <>
       <ScrollTop />
-      <Header />
+      {!bare && <Header />}
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/parts" element={<Parts />} />
@@ -38,7 +42,7 @@ export default function App() {
         <Route path="/about" element={<About />} />
         <Route path="*" element={<NotFound />} />
       </Routes>
-      <Footer />
+      {!bare && <Footer />}
     </>
   );
 }

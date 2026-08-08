@@ -5,8 +5,7 @@ import { useI18n } from '../lib/i18n';
 
 const CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
 
-/** Renders Google's official button. Google requires their own widget —
- *  a custom button is against their branding terms. */
+/** Google's official button — their branding terms require their widget. */
 function GoogleButton({ onCredential, onError }) {
   const box = useRef(null);
   const [state, setState] = useState('loading');
@@ -95,21 +94,29 @@ function AuthShell({ mode }) {
 
   return (
     <main className="auth">
+      {/* Form panel */}
       <div className="auth-panel">
+        <Link to={back} className="auth-back">
+          <svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.6">
+            <path d="M9 2L4 7l5 5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          {t('common.back')}
+        </Link>
+
         <div className="auth-inner">
-          <Link to="/" className="logo" style={{ marginBottom: 'var(--s6)' }}>vrijji<i>.</i></Link>
+          <Link to="/" className="logo">vrijji<i>.</i></Link>
 
           <span className="eyebrow">{isSignup ? t('auth.signup') : t('auth.signin')}</span>
           <h1 style={{ fontSize: 'var(--t-2xl)', margin: 'var(--s3) 0 var(--s2)' }}>
             {isSignup ? t('auth.signupTitle') : t('auth.signinTitle')}
           </h1>
-          <p className="muted" style={{ marginBottom: 'var(--s5)' }}>
+          <p className="muted" style={{ margin: 0 }}>
             {isSignup ? t('auth.signupLede') : t('auth.signinLede')}
           </p>
 
-          <form onSubmit={submit} className="stack">
+          <form onSubmit={submit} className="auth-form">
             {isSignup && (
-              <div className="field">
+              <div className="field step-in">
                 <label htmlFor="a-name">{t('auth.name')}</label>
                 <input id="a-name" value={form.name} onChange={set('name')}
                        autoComplete="name" placeholder="Ram Bahadur Thapa" />
@@ -133,7 +140,11 @@ function AuthShell({ mode }) {
                   {showPw ? t('auth.hide') : t('auth.show')}
                 </button>
               </div>
-              {isSignup && <span className="dim" style={{ fontSize: 'var(--t-xs)' }}>{t('auth.pwHint')}</span>}
+              {isSignup && (
+                <span className="dim" style={{ fontSize: 'var(--t-xs)', marginTop: 6, display: 'block' }}>
+                  {t('auth.pwHint')}
+                </span>
+              )}
             </div>
 
             {err && <p className="auth-err" role="alert">{err}</p>}
@@ -143,18 +154,14 @@ function AuthShell({ mode }) {
             </button>
           </form>
 
-          {googleEnabled && CLIENT_ID ? (
+          {googleEnabled && CLIENT_ID && (
             <>
               <div className="auth-or"><span>{t('auth.or')}</span></div>
               <GoogleButton onCredential={onGoogle} onError={setErr} />
             </>
-          ) : (
-            <p className="dim" style={{ fontSize: 'var(--t-xs)', marginTop: 'var(--s4)' }}>
-              {t('auth.googleOff')}
-            </p>
           )}
 
-          <p className="muted" style={{ marginTop: 'var(--s5)', fontSize: 'var(--t-sm)' }}>
+          <p className="auth-switch">
             {isSignup ? t('auth.hasAccount') : t('auth.noAccount')}{' '}
             <Link to={isSignup ? '/login' : '/signup'} state={{ from: back }} className="auth-link">
               {isSignup ? t('auth.signinInstead') : t('auth.createOne')}
@@ -163,17 +170,23 @@ function AuthShell({ mode }) {
         </div>
       </div>
 
-      <aside className="auth-aside">
+      {/* Story panel */}
+      <aside className="auth-aside" aria-hidden="true">
         <div className="auth-aside-inner">
           <span className="eyebrow" style={{ color: '#7FD4A0' }}>{t('auth.whyEyebrow')}</span>
-          <h2 style={{ fontSize: 'clamp(1.5rem,2.6vw,2.1rem)', margin: 'var(--s4) 0 var(--s5)', maxWidth: '20ch' }}>
+          <h2 style={{ fontSize: 'clamp(1.5rem,2.4vw,2rem)', margin: 'var(--s4) 0 var(--s5)', maxWidth: '20ch' }}>
             {t('auth.whyTitle')}
           </h2>
           <ul className="auth-list">
-            {perks.map(([b, s]) => (
-              <li key={b}><b>{b}</b><span>{s}</span></li>
-            ))}
+            {perks.map(([b, s]) => <li key={b}><b>{b}</b><span>{s}</span></li>)}
           </ul>
+
+          <div className="auth-receipt">
+            <div className="rr"><span>{t('r.goods')}</span><i /><span>Rs 1,990</span></div>
+            <div className="rr"><span>{t('r.freight')}</span><i /><b>{t('r.pending')}</b></div>
+            <div className="rr"><span>{t('r.duty')}</span><i /><b>{t('r.pending')}</b></div>
+            <div className="rt"><span>{t('r.total')}</span><span>Rs 1,990</span></div>
+          </div>
         </div>
       </aside>
     </main>

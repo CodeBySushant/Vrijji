@@ -621,3 +621,149 @@ img { max-width: 100%; display: block; }
   }
   .reveal { opacity: 1; transform: none; }
 }
+
+/* ============================================================
+   AUTH — dedicated split-screen page.
+   Form panel on white; story panel on ink with the receipt motif.
+   Standalone layout: no site header, its own back link.
+   ============================================================ */
+.auth {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  min-height: 100vh;
+  background: var(--paper);
+}
+
+.auth-panel {
+  display: flex;
+  flex-direction: column;
+  padding: var(--s5) var(--s6);
+}
+.auth-back {
+  font-family: var(--mono);
+  font-size: var(--t-xs);
+  letter-spacing: .08em;
+  color: var(--ink-3);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  align-self: flex-start;
+}
+.auth-back:hover { color: var(--green); }
+
+.auth-inner {
+  width: 100%;
+  max-width: 384px;
+  margin: auto;
+  padding-block: var(--s6);
+}
+.auth-inner .logo { font-size: var(--t-xl); display: inline-flex; margin-bottom: var(--s6); }
+
+.auth-form { display: grid; gap: var(--s3); margin-top: var(--s5); }
+
+.pw-wrap { position: relative; }
+.pw-wrap input { padding-right: 64px; }
+.pw-toggle {
+  position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
+  background: none; border: 0; cursor: pointer;
+  font-family: var(--mono); font-size: var(--t-xs); color: var(--ink-3);
+  padding: 4px 6px; letter-spacing: .04em;
+}
+.pw-toggle:hover { color: var(--green); }
+
+.auth-err {
+  font-size: var(--t-sm); color: var(--red);
+  background: #FBECEB; border: 1px solid #F0CFCC;
+  border-radius: var(--r-md); padding: 10px var(--s3); margin: 0;
+  animation: stepIn .25s var(--ease) both;
+}
+
+.auth-or {
+  display: flex; align-items: center; gap: var(--s3);
+  margin: var(--s5) 0 var(--s4);
+  font-family: var(--mono); font-size: var(--t-xs); color: var(--ink-3);
+}
+.auth-or::before, .auth-or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+
+.gbtn { display: flex; justify-content: center; min-height: 44px; }
+
+.auth-switch { margin-top: var(--s5); font-size: var(--t-sm); color: var(--ink-2); }
+.auth-link { color: var(--green); font-weight: 500; }
+.auth-link:hover { text-decoration: underline; }
+
+/* Story panel */
+.auth-aside {
+  background: var(--ink);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  padding: var(--s7) var(--s6);
+  position: relative;
+  overflow: hidden;
+}
+.auth-aside::before {
+  /* faint oversized wordmark as texture, not decoration-for-its-own-sake:
+     it is the brand the person is signing in to */
+  content: 'vrijji.';
+  position: absolute;
+  right: -0.18em; bottom: -0.32em;
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: clamp(9rem, 22vw, 15rem);
+  letter-spacing: -.05em;
+  color: rgba(255,255,255,0.04);
+  line-height: 1;
+  pointer-events: none;
+  user-select: none;
+}
+.auth-aside-inner { max-width: 420px; margin-inline: auto; position: relative; }
+.auth-aside h2 { color: #fff; }
+
+.auth-list { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--s4); }
+.auth-list li {
+  display: grid; gap: 3px; padding-left: var(--s4); position: relative;
+  animation: lineIn .5s var(--ease) both;
+}
+.auth-list li:nth-child(1) { animation-delay: .05s; }
+.auth-list li:nth-child(2) { animation-delay: .12s; }
+.auth-list li:nth-child(3) { animation-delay: .19s; }
+.auth-list li:nth-child(4) { animation-delay: .26s; }
+.auth-list li::before {
+  content: ''; position: absolute; left: 0; top: 10px;
+  width: 9px; height: 1.5px; background: #7FD4A0;
+}
+.auth-list b {
+  font-family: var(--display); font-weight: 600;
+  font-size: var(--t-sm); letter-spacing: -.02em;
+}
+.auth-list span { font-size: var(--t-sm); color: #B9BFB9; line-height: 1.55; }
+
+/* Mini receipt shown on the story panel — the product thesis, restated
+   at the moment of account creation */
+.auth-receipt {
+  margin-top: var(--s6);
+  background: rgba(255,255,255,0.05);
+  border: 1px solid rgba(255,255,255,0.14);
+  border-radius: var(--r-md);
+  padding: var(--s4);
+  font-family: var(--mono);
+  font-size: var(--t-xs);
+}
+.auth-receipt .rr {
+  display: flex; align-items: baseline; gap: var(--s2);
+  padding: 5px 0; color: #B9BFB9;
+}
+.auth-receipt .rr i { flex: 1; border-bottom: 1px dotted rgba(255,255,255,0.22); transform: translateY(-3px); }
+.auth-receipt .rt {
+  display: flex; justify-content: space-between;
+  border-top: 1px solid rgba(255,255,255,0.35);
+  margin-top: var(--s2); padding-top: var(--s2);
+  color: #fff; font-weight: 500;
+}
+.auth-receipt .rr b { color: #7FD4A0; font-weight: 500; }
+
+@media (max-width: 900px) {
+  .auth { grid-template-columns: 1fr; min-height: 100vh; }
+  .auth-panel { min-height: 100vh; padding: var(--s4); }
+  .auth-aside { display: none; }
+}
