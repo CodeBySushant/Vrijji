@@ -1,0 +1,205 @@
+// Vrijji — MySQL schema
+// Money is stored in paisa (integer) to avoid float drift. NPR only on customer-facing tables.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String    @id @default(cuid())
+  phone     String    @unique @db.VarChar(20)
+  name      String?   @db.VarChar(120)
+  email     String?   @db.VarChar(160)
+  role      Role      @default(CUSTOMER)
+  trustTier Int       @default(0)
+  createdAt DateTime  @default(now())
+  addresses Address[]
+  orders    Order[]
+  vehicles  Vehicle[]
+}
+
+enum Role {
+  CUSTOMER
+  OPS
+  ADMIN
+}
+
+model Address {
+  id           String  @id @default(cuid())
+  userId       String
+  user         User    @relation(fields: [userId], references: [id])
+  fullName     String  @db.VarChar(120)
+  phone        String  @db.VarChar(20)
+  altPhone     String? @db.VarChar(20)
+  province     String  @db.VarChar(60)
+  district     String  @db.VarChar(60)
+  municipality String  @db.VarChar(120)
+  ward         Int
+  tole         String  @db.VarChar(200)
+  instructions String? @db.Text
+  isDefault    Boolean @default(false)
+  orders       Order[]
+
+  @@index([userId])
+}
+
+model Vehicle {
+  id       String  @id @default(cuid())
+  userId   String
+  user     User    @relation(fields: [userId], references: [id])
+  brand    String  @db.VarChar(60)
+  model    String  @db.VarChar(80)
+  year     Int
+  variant  String  @db.VarChar(120)
+  nickname String? @db.VarChar(60)
+
+  @@index([userId])
+}
+
+// Catalogue mirror of the supplier. `raw` keeps the untouched supplier payload
+// so we are not blocked by unknown fields in the boodmo API.
+model PartCache {
+  id           String   @id @default(cuid())
+  supplierId   String   @unique @db.VarChar(120)
+  slug         String   @unique @db.VarChar(200)
+  name         String   @db.VarChar(240)
+  brand        String   @db.VarChar(80)
+  category     String   @db.VarChar(80)
+  partNumber   String?  @db.VarChar(80) // display gated by supplier terms
+  priceInr     Int // paisa
+  stock        Int      @default(0)
+  etaDays      Int      @default(4)
+  weightKg     Float? // null until supplier or ops supplies it
+  hsCategory   String?  @db.VarChar(40)
+  images       Json?
+  fitment      Json?
+  raw          Json?
+  cachedAt     DateTime @default(now())
+
+  @@index([category])
+  @@index([brand])
+}
+
+model Order {
+  id            String      @id @default(cuid())
+  orderNo       String      @unique @db.VarChar(24)
+  userId        String?
+  user          User?       @relation(fields: [userId], references: [id])
+  addressId     String?
+  address       Address?    @relation(fields: [addressId], references: [id])
+  guestPayload  Json? // checkout without account, MVP
+  logisticsMode Logistics   @default(ROAD)
+  statusIndia   IndiaStatus @default(PLACED)
+  statusNepal   NepalStatus @default(PENDING)
+
+  // Every figure snapshotted at placement. Never re-derived from live data.
+  fxRate      Float @default(1.6)
+  goodsInr    Int
+  goodsNpr    Int
+  freightNpr  Int   @default(0)
+  dutyNpr     Int   @default(0)
+  vatNpr      Int   @default(0)
+  marginNpr   Int   @default(0)
+  totalNpr    Int
+  advanceNpr  Int   @default(0)
+  codDueNpr   Int
+
+  placedAt   DateTime    @default(now())
+  items      OrderItem[]
+  shipments  Shipment[]
+  ledger     CodLedger[]
+
+  @@index([statusIndia])
+  @@index([placedAt])
+}
+
+enum Logistics {
+  AIR
+  COURIER
+  ROAD
+}
+
+enum IndiaStatus {
+  PLACED
+  PROCURING
+  SUPPLIER_SHIPPED
+  AT_HUB
+  CANCELLED
+}
+
+enum NepalStatus {
+  PENDING
+  EXPORT_READY
+  IN_TRANSIT
+  CUSTOMS
+  OUT_FOR_DELIVERY
+  DELIVERED
+  REFUSED
+  FAILED
+}
+
+model OrderItem {
+  id            String @id @default(cuid())
+  orderId       String
+  order         Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  partSnapshot  Json // full part record at time of order
+  qty           Int
+  unitPriceInr  Int
+  unitLandedNpr Int
+  supplierRef   String? @db.VarChar(120)
+  itemStatus    String  @default("PENDING") @db.VarChar(40)
+
+  @@index([orderId])
+}
+
+model Shipment {
+  id             String    @id @default(cuid())
+  orderId        String
+  order          Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  mode           Logistics
+  actualWeightKg Float?
+  chargeableKg   Float?
+  freightCostNpr Int?
+  trackingRef    String?   @db.VarChar(120)
+  dispatchedAt   DateTime?
+  deliveredAt    DateTime?
+
+  @@index([orderId])
+}
+
+model CodLedger {
+  id           String    @id @default(cuid())
+  orderId      String
+  order        Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  expectedNpr  Int
+  collectedNpr Int       @default(0)
+  collectedBy  String?   @db.VarChar(120)
+  collectedAt  DateTime?
+  depositedAt  DateTime?
+  notes        String?   @db.Text
+
+  @@index([orderId])
+}
+
+// All pricing levers live here so rates change without a deploy.
+model Setting {
+  key       String   @id @db.VarChar(80)
+  value     Json
+  updatedAt DateTime @updatedAt
+}
+
+model GeoNepal {
+  id           Int     @id @default(autoincrement())
+  province     String  @db.VarChar(60)
+  district     String  @db.VarChar(60)
+  municipality String  @db.VarChar(120)
+  serviceable  Boolean @default(true)
+  surchargeNpr Int     @default(0)
+
+  @@index([district])
+}
