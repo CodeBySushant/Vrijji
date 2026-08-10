@@ -13,10 +13,12 @@ app.use(cookieParser());
 
 app.get('/api/health', async (req, res) => {
   const db = await checkDb();
+  const { supabasePricing } = require('./pricing/supabaseSource');
   res.json({
     ok: true,
     catalog: process.env.CATALOG_SOURCE || 'mock',
     storage: hasDb && db.connected ? 'mysql' : 'memory',
+    pricingEngine: supabasePricing.configured ? 'supabase' : 'local',
     db,
   });
 });

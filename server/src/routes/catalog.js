@@ -2,6 +2,40 @@ const router = require('express').Router();
 const { provider } = require('../catalog');
 const { priceUnit } = require('../pricing');
 const { partCacheStore, applyWeightOverrides } = require('../store/partCacheStore');
+const { supabasePricing } = require('../pricing/supabaseSource');
+
+/**
+ * Attach NPR pricing. When Riddi's Supabase function is configured it is the
+ * source of truth (his handover's first rule: one implementation, not two) and
+ * the local engine is the fallback for anything it cannot price.
+ */
+async function attachPrices(parts) {
+  const list = Array.isArray(parts) ? parts : [parts].filter(Boolean);
+
+  if (!supabasePricing.configured) {
+    for (const p of list) p.priceNpr = priceUnit(p);
+    return parts;
+  }
+
+  await Promise.all(list.map(async (p) => {
+    const r = await supabasePricing.priceOne({
+      priceInr: p.priceInr,
+      brand: p.brand,
+      hsCategory: p.hsCategory,
+      category: p.categoryName || null,
+    });
+    if (r?.npr) {
+      p.priceNpr = r.npr;
+      p.priceSourceEngine = 'supabase';
+      p.dutyPct = r.dutyPct;
+    } else {
+      // Never leave a part unpriced because a remote call failed.
+      p.priceNpr = priceUnit(p);
+      p.priceSourceEngine = 'local';
+    }
+  }));
+  return parts;
+}
 
 // Attach NPR pricing at the API edge so no client ever sees a raw INR figure
 // it could mis-convert.
@@ -40,7 +74,8 @@ router.get('/parts', async (req, res, next) => {
     // applied before pricing or the freight figure uses the wrong mass.
     await applyWeightOverrides(out.rows);
     partCacheStore.putMany(out.rows); // fire and forget; caching must not block
-    res.json({ total: out.total, rows: out.rows.map(withPrice) });
+    await attachPrices(out.rows);
+    res.json({ total: out.total, rows: out.rows });
   } catch (e) { next(e); }
 });
 router.get('/parts/:slug', async (req, res, next) => {
@@ -50,18 +85,16 @@ router.get('/parts/:slug', async (req, res, next) => {
 
     await applyWeightOverrides([part, ...(part.alternatives || []), ...(part.related || [])]);
     partCacheStore.put(part);
-    res.json({
-      ...withPrice(part),
-      alternatives: (part.alternatives || []).map(withPrice),
-      related: (part.related || []).map(withPrice),
-    });
+    await attachPrices([part, ...(part.alternatives || []), ...(part.related || [])]);
+    res.json(part);
   } catch (e) { next(e); }
 });
 router.get('/search', async (req, res, next) => {
   try {
     const out = await provider.search(req.query.q);
     await applyWeightOverrides(out.rows);
-    res.json({ total: out.total, rows: out.rows.map(withPrice) });
+    await attachPrices(out.rows);
+    res.json({ total: out.total, rows: out.rows });
   } catch (e) { next(e); }
 });
 module.exports = router;

@@ -6,6 +6,8 @@
 // Each stage below is already wired; turning it on is a settings change,
 // not a code change. See brief section 6 for the full specification.
 
+const { lookupTariff } = require('./data/nepalTariff');
+
 const DEFAULTS = {
   fxInrToNpr: 1.6,
 
@@ -20,8 +22,28 @@ const DEFAULTS = {
     },
   },
   insurance: { enabled: false, rate: 0.01 },
-  duty: { enabled: false, defaultRate: 0, byHs: {} },
-  vat: { enabled: false, rate: 0.13 },
+
+  /* ---- Customs (§16 Q7, answered) ----
+   * Rates now come from the FY 2083/84 Nepal tariff rather than a placeholder.
+   * `byHs` remains an override for anything the schedule does not cover or the
+   * business chooses to treat differently; the tariff file is the default.
+   *
+   * `useTariff` off means the old flat defaultRate applies — kept so a demo can
+   * be run with round numbers if that is ever wanted.
+   */
+  duty: { enabled: false, useTariff: true, defaultRate: 0.20, byHs: {} },
+
+  // Levied on a good many parts (filters 5%, lighting 5%, batteries 15%) and
+  // absent from the engine until now, which understated every one of them.
+  // `onCif` true follows Nepal customs practice (base includes freight). Riddi's
+  // production function uses cost instead; flip these to mirror it exactly.
+  excise: { enabled: false, useTariff: true, defaultRate: 0, onCif: true },
+
+  // New in FY 2083/84. Batteries 15%, lighting and plugs 5%. Easy to miss and
+  // expensive to miss.
+  greenTax: { enabled: false, useTariff: true, defaultRate: 0 },
+
+  vat: { enabled: false, useTariff: true, rate: 0.13, onCif: true },
   margin: { enabled: false, defaultRate: 0, byCategory: {} },
 
   /* ---- Carriage rules (§7.1) ----
@@ -195,6 +217,34 @@ function advanceFor(total) {
   return { required: true, full: false, amountNpr, codNpr: total - amountNpr, reason: 'token' };
 }
 
+/**
+ * The four government rates for one part, as fractions.
+ *
+ * Order of precedence: an explicit byHs override the business has set, then the
+ * FY 2083/84 tariff, then the flat default. Anything without an HS code falls
+ * through to the default rather than being charged nothing — a part we cannot
+ * classify is not a part that clears customs free.
+ */
+function govRatesFor(part) {
+  const s = settings;
+  const hs = part?.hsCategory || null;
+  const t = s.duty.useTariff ? lookupTariff(hs) : null;
+
+  const override = hs != null ? s.duty.byHs[hs] : undefined;
+
+  return {
+    // byHs values are fractions (0.15); tariff values are percentages (15).
+    duty: override !== undefined ? override
+      : t ? t.customs / 100
+      : s.duty.defaultRate,
+    excise: s.excise.useTariff && t ? t.excise / 100 : s.excise.defaultRate,
+    green: s.greenTax.useTariff && t ? t.green / 100 : s.greenTax.defaultRate,
+    vat: s.vat.useTariff && t ? t.vat / 100 : s.vat.rate,
+    matched: t ? t.matched : null,
+    level: t ? t.level : null,
+  };
+}
+
 function chargeableWeight(part, qty, mode) {
   const f = settings.freight;
   const actual = (part.weightKg || 0) * qty;
@@ -236,20 +286,57 @@ function priceOrder(lines, mode = 'ROAD') {
   const insuranceNpr = s.insurance.enabled ? goodsNpr * s.insurance.rate : 0;
   const cifNpr = goodsNpr + freightNpr + insuranceNpr;
 
+  /* ---- Government charges, per line ----
+   *
+   * The Nepali cascade has four stages, not two, and they compound in order:
+   *
+   *   customs  on CIF
+   *   excise   on (goods + customs)
+   *   VAT      on (goods + customs + excise)
+   *   green    on CIF                      — new in FY 2083/84
+   *
+   * Assessed per line because a mixed cart carries mixed HS codes: brake pads
+   * at 20% customs next to a battery at 15% customs plus 15% excise plus 15%
+   * green tax is 35.6% against 64.4%, and averaging them is simply wrong.
+   *
+   * A note on the bases. Riddi's production function computes excise and VAT on
+   * cost rather than CIF, and his handover flags this as a known deviation from
+   * Nepal customs practice which slightly under-collects on high-freight items.
+   * This implementation uses the CIF-inclusive bases the practice describes.
+   * The two differ, so the settings carry `exciseOnCif` and `vatOnCif` to match
+   * his behaviour exactly once he decides which is right — see §16.
+   */
+  const totalGoods = goodsNpr || 1;
   let dutyNpr = 0;
-  if (s.duty.enabled) {
-    // Duty is assessed per line so mixed-HS carts are correct.
-    const totalGoods = goodsNpr || 1;
-    dutyNpr = lines.reduce((sum, l) => {
-      const lineGoods = l.part.priceInr * l.qty * s.fxInrToNpr;
-      const share = lineGoods / totalGoods;
-      const lineCif = lineGoods + (freightNpr + insuranceNpr) * share;
-      const rate = s.duty.byHs[l.part.hsCategory] ?? s.duty.defaultRate;
-      return sum + lineCif * rate;
-    }, 0);
-  }
+  let exciseNpr = 0;
+  let greenNpr = 0;
+  let vatNpr = 0;
 
-  const vatNpr = s.vat.enabled ? (cifNpr + dutyNpr) * s.vat.rate : 0;
+  for (const l of lines) {
+    const lineGoods = Number(l.part.priceInr) * l.qty * s.fxInrToNpr;
+    const share = lineGoods / totalGoods;
+    // This line's slice of the shipment-level charges.
+    const lineCif = lineGoods + (freightNpr + insuranceNpr) * share;
+    const r = govRatesFor(l.part);
+
+    const customs = s.duty.enabled ? lineCif * r.duty : 0;
+
+    const exciseBase = s.excise.onCif ? lineCif + customs : lineGoods + customs;
+    const excise = s.excise.enabled ? exciseBase * r.excise : 0;
+
+    const vatBase = s.vat.onCif
+      ? lineCif + customs + excise
+      : lineGoods + customs + excise;
+    const vat = s.vat.enabled ? vatBase * r.vat : 0;
+
+    // Green tax rides on CIF, like customs.
+    const green = s.greenTax.enabled ? lineCif * r.green : 0;
+
+    dutyNpr += customs;
+    exciseNpr += excise;
+    vatNpr += vat;
+    greenNpr += green;
+  }
 
   let marginNpr = 0;
   if (s.margin.enabled) {
@@ -260,8 +347,17 @@ function priceOrder(lines, mode = 'ROAD') {
     }, 0);
   }
 
-  const raw = cifNpr + dutyNpr + vatNpr + marginNpr;
-  const total = Math.ceil(raw / s.rounding) * s.rounding;
+  const raw = cifNpr + dutyNpr + exciseNpr + greenNpr + vatNpr + marginNpr;
+
+  /* Rounding up to the nearest 10 keeps prices tidy at the scale this business
+   * actually works at — a 3,968 quote becomes 3,970 and nobody notices. On a
+   * very cheap line it is absurd: a Rs 3.20 order became Rs 10, so 68% of what
+   * the customer paid was rounding.
+   *
+   * The step therefore only applies once it is a minor share of the total.
+   * Below that, round to the rupee. */
+  const step = raw >= s.rounding * 10 ? s.rounding : 1;
+  const total = Math.ceil(raw / step) * step;
 
   // Rounding is shown, not hidden. Without this row the itemised lines do not
   // add up to the figure the customer pays, and §6.3 makes transparency the
@@ -275,6 +371,8 @@ function priceOrder(lines, mode = 'ROAD') {
     s.freight.enabled ? round(freightNpr) : 0,
     s.insurance.enabled ? round(insuranceNpr) : 0,
     s.duty.enabled ? round(dutyNpr) : 0,
+    s.excise.enabled ? round(exciseNpr) : 0,
+    s.greenTax.enabled ? round(greenNpr) : 0,
     s.vat.enabled ? round(vatNpr) : 0,
     s.margin.enabled ? round(marginNpr) : 0,
   ];
@@ -317,6 +415,8 @@ function priceOrder(lines, mode = 'ROAD') {
       { key: 'freight', label: 'Shipping to Nepal', npr: round(freightNpr), enabled: s.freight.enabled },
       { key: 'insurance', label: 'Insurance', npr: round(insuranceNpr), enabled: s.insurance.enabled },
       { key: 'duty', label: 'Customs duty', npr: round(dutyNpr), enabled: s.duty.enabled },
+      { key: 'excise', label: 'Excise duty', npr: round(exciseNpr), enabled: s.excise.enabled },
+      { key: 'greenTax', label: 'Green tax', npr: round(greenNpr), enabled: s.greenTax.enabled },
       { key: 'vat', label: 'VAT', npr: round(vatNpr), enabled: s.vat.enabled },
       { key: 'margin', label: 'Service fee', npr: round(marginNpr), enabled: s.margin.enabled },
       // Only shown when it is not zero — a "Rounding NPR 0" row is noise.
@@ -332,6 +432,8 @@ function priceOrder(lines, mode = 'ROAD') {
     goodsNpr: round(goodsNpr),
     freightNpr: round(freightNpr),
     dutyNpr: round(dutyNpr),
+    exciseNpr: round(exciseNpr),
+    greenNpr: round(greenNpr),
     vatNpr: round(vatNpr),
     marginNpr: round(marginNpr),
     roundingNpr,
