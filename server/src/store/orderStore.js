@@ -28,6 +28,7 @@ function makeOrderNo() {
 function shape(row) {
   return {
     orderNo: row.orderNo,
+    userId: row.userId ?? null,
     placedAt: row.placedAt,
     logisticsMode: row.logisticsMode,
     statusIndia: row.statusIndia,
@@ -37,6 +38,9 @@ function shape(row) {
     quote: row.quote,
     advanceNpr: row.advanceNpr,
     codDueNpr: row.codDueNpr,
+    // Carries the demo-seed tag when present, which is how the admin panel can
+    // mark those rows and how demo:clear finds them.
+    notes: row.notes ?? null,
     timeline: { india: INDIA_STEPS, nepal: NEPAL_STEPS },
   };
 }
@@ -55,7 +59,7 @@ class PrismaOrderStore {
     }
   }
 
-  async #insert({ lines, quote, mode, address, advanceNpr }) {
+  async #insert({ lines, quote, mode, address, advanceNpr, notes = null, userId = null }) {
     const orderNo = makeOrderNo();
 
     const row = await prisma.order.create({
@@ -64,8 +68,11 @@ class PrismaOrderStore {
         logisticsMode: mode,
         statusIndia: 'PLACED',
         statusNepal: 'PENDING',
-        // Guest checkout for the MVP. When accounts land, resolve userId and
-        // addressId here and keep guestPayload null.
+        // Guest checkout still works; when someone is signed in the order is
+        // linked to them so it appears in their history. The address stays on
+        // guestPayload either way — it is the address used for this order, not
+        // whatever is currently in their address book.
+        userId,
         guestPayload: address,
         fxRate: quote.fxRate,
         goodsInr: Math.round(quote.goodsInr),
@@ -77,6 +84,7 @@ class PrismaOrderStore {
         totalNpr: quote.total,
         advanceNpr,
         codDueNpr: quote.total - advanceNpr,
+        notes,
         quoteSnapshot: quote,
         items: {
           create: lines.map((l) => ({
@@ -111,6 +119,31 @@ class PrismaOrderStore {
   async list({ limit = 50, status } = {}) {
     const rows = await prisma.order.findMany({
       where: status ? { statusIndia: status } : undefined,
+      include: { items: true },
+      orderBy: { placedAt: 'desc' },
+      take: limit,
+    });
+    return rows.map((r) => shape(this.#fromRow(r)));
+  }
+
+  /** Demo-seed support only, mirroring MemoryOrderStore. Never used by the app. */
+  async backdate(orderNo, placedAt) {
+    const row = await prisma.order.update({
+      where: { orderNo },
+      data: { placedAt: new Date(placedAt) },
+      include: { items: true },
+    });
+    return shape(row);
+  }
+
+  async count() {
+    return prisma.order.count();
+  }
+
+  /** A customer's own orders, newest first. */
+  async listForUser(userId, { limit = 50 } = {}) {
+    const rows = await prisma.order.findMany({
+      where: { userId },
       include: { items: true },
       orderBy: { placedAt: 'desc' },
       take: limit,
@@ -157,7 +190,7 @@ class PrismaOrderStore {
 class MemoryOrderStore {
   #rows = new Map();
 
-  async create({ lines, quote, mode, address, advanceNpr }) {
+  async create({ lines, quote, mode, address, advanceNpr, notes = null, userId = null }) {
     // Retry rather than trusting entropy alone — a duplicate here would
     // silently overwrite another customer's order.
     let orderNo = makeOrderNo();
@@ -172,6 +205,8 @@ class MemoryOrderStore {
       address,
       advanceNpr,
       codDueNpr: quote.total - advanceNpr,
+      notes,
+      userId,
       quote,
       items: lines.map((l) => ({
         slug: l.part.slug,
@@ -213,6 +248,19 @@ class MemoryOrderStore {
 
   /** Demo-seed support only, so seeded orders can carry a realistic age.
    *  Deliberately absent from PrismaOrderStore — a real order is never moved. */
+  async count() {
+    return this.#rows.size;
+  }
+
+  /** A customer's own orders, newest first. */
+  async listForUser(userId, { limit = 50 } = {}) {
+    return [...this.#rows.values()]
+      .filter((r) => r.userId === userId)
+      .sort((a, b) => (a.placedAt < b.placedAt ? 1 : -1))
+      .slice(0, limit)
+      .map(shape);
+  }
+
   async backdate(orderNo, placedAt) {
     const row = this.#rows.get(orderNo);
     if (!row) return null;

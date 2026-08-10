@@ -214,3 +214,20 @@ model GeoNepal {
 
   @@index([district])
 }
+
+/// Append-only record of who changed what in the operations panel.
+/// Cash collection and pricing edits are the entries that matter: without this
+/// there is no way to answer "who marked that order paid" after the fact.
+model AuditLog {
+  id        String   @id @default(cuid())
+  actor     String   @db.VarChar(120)
+  action    String   @db.VarChar(80)
+  entity    String   @db.VarChar(80)
+  entityId  String?  @db.VarChar(120)
+  before    Json?
+  after     Json?
+  at        DateTime @default(now())
+
+  @@index([entity, entityId])
+  @@index([at])
+}

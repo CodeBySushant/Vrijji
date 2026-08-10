@@ -1,6 +1,7 @@
 const router = require('express').Router();
 const { provider } = require('../catalog');
 const { priceUnit } = require('../pricing');
+const { partCacheStore, applyWeightOverrides } = require('../store/partCacheStore');
 
 // Attach NPR pricing at the API edge so no client ever sees a raw INR figure
 // it could mis-convert.
@@ -35,6 +36,10 @@ router.get('/parts', async (req, res, next) => {
       limit: Number(req.query.limit) || 60,
       offset: Number(req.query.offset) || 0,
     });
+    // Ops-corrected weights win over the category estimate, and they must be
+    // applied before pricing or the freight figure uses the wrong mass.
+    await applyWeightOverrides(out.rows);
+    partCacheStore.putMany(out.rows); // fire and forget; caching must not block
     res.json({ total: out.total, rows: out.rows.map(withPrice) });
   } catch (e) { next(e); }
 });
@@ -42,6 +47,9 @@ router.get('/parts/:slug', async (req, res, next) => {
   try {
     const part = await provider.getPartBySlug(req.params.slug);
     if (!part) return res.status(404).json({ error: 'Part not found' });
+
+    await applyWeightOverrides([part, ...(part.alternatives || []), ...(part.related || [])]);
+    partCacheStore.put(part);
     res.json({
       ...withPrice(part),
       alternatives: (part.alternatives || []).map(withPrice),
@@ -52,6 +60,7 @@ router.get('/parts/:slug', async (req, res, next) => {
 router.get('/search', async (req, res, next) => {
   try {
     const out = await provider.search(req.query.q);
+    await applyWeightOverrides(out.rows);
     res.json({ total: out.total, rows: out.rows.map(withPrice) });
   } catch (e) { next(e); }
 });

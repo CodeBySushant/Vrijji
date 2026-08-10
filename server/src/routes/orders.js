@@ -1,8 +1,16 @@
 const router = require('express').Router();
 const { provider } = require('../catalog');
-const { priceOrder, UnpricedPartError } = require('../pricing');
+const {
+  priceOrder,
+  carriageBlock,
+  UnpricedPartError,
+  ModeNotAllowedError,
+} = require('../pricing');
 const { orderStore } = require('../store/orderStore');
 const { requireAdmin } = require('../middleware/requireAdmin');
+const { currentUserId, requireUser } = require('../middleware/currentUser');
+const { geoStore } = require('../store/geoStore');
+const { advanceFor } = require('../pricing');
 
 const REQUIRED = ['fullName', 'phone', 'province', 'district', 'municipality', 'ward', 'tole'];
 
@@ -28,6 +36,28 @@ router.post('/', async (req, res, next) => {
     const lines = await resolveLines(items);
     if (!lines.length) return res.status(400).json({ error: 'Cart is empty' });
 
+    // Refuse a district we cannot reach before taking anyone's money. §9 asks
+    // for this; accepting COD for an undeliverable address is the worst way to
+    // find out.
+    const service = await geoStore.check(address.district);
+    if (!service.serviceable) {
+      return res.status(409).json({
+        error: `We do not deliver to ${address.district} yet`,
+        district: address.district,
+        reason: service.reason,
+      });
+    }
+
+    // Enforced here, not just hidden in the UI — a hand-built request must not
+    // be able to put a battery on a plane.
+    const block = carriageBlock(lines, mode);
+    if (block) {
+      return res.status(409).json({
+        error: `This order cannot travel by ${String(mode).toLowerCase()}`,
+        block,
+      });
+    }
+
     let quote;
     try {
       quote = priceOrder(lines, mode);
@@ -39,15 +69,63 @@ router.post('/', async (req, res, next) => {
       throw e;
     }
 
+    // Remote-district surcharge rides on the quote as its own line so the
+    // customer sees why the figure differs from the product page.
+    if (service.surchargeNpr > 0) {
+      quote.breakdown.push({
+        key: 'serviceSurcharge',
+        label: 'Remote area delivery',
+        npr: service.surchargeNpr,
+        always: true,
+      });
+      quote.total += service.surchargeNpr;
+      quote.surchargeNpr = service.surchargeNpr;
+      // Allocation stays exact: the surcharge lands on the last line.
+      if (quote.lines?.length) {
+        const last = quote.lines[quote.lines.length - 1];
+        last.lineNpr += service.surchargeNpr;
+        last.unitNpr = Math.round(last.lineNpr / last.qty);
+      }
+    }
+
+    // The advance policy decides the split; a client-supplied figure is only
+    // honoured when it meets or exceeds what policy requires.
+    const policy = advanceFor(quote.total);
+    const offered = Math.max(0, Math.min(Number(advanceNpr) || 0, quote.total));
+
+    // Compare what the customer actually offered, not the corrected figure —
+    // clamping first meant the guard could never fire.
+    if (policy.required && offered < policy.amountNpr) {
+      return res.status(409).json({
+        error: 'This order needs an advance payment before we can source it',
+        advance: policy,
+      });
+    }
+
+    // Paying more than required is allowed; paying less is not.
+    const takeAdvance = Math.max(policy.amountNpr, offered);
+
     const order = await orderStore.create({
       lines,
       quote,
       mode,
       address: { ...address, ward: Number(address.ward) || 0 },
-      advanceNpr: Number(advanceNpr) || 0,
+      advanceNpr: takeAdvance,
+      // Guests still check out; a signed-in customer gets the order linked so
+      // it appears under "My orders" rather than being findable only by number.
+      userId: currentUserId(req),
     });
 
     res.status(201).json(order);
+  } catch (e) { next(e); }
+});
+
+// A customer's own order history. Declared before /:orderNo, otherwise the
+// param route would treat "mine" as an order number.
+router.get('/mine', requireUser, async (req, res, next) => {
+  try {
+    const rows = await orderStore.listForUser(req.userId, { limit: 50 });
+    res.json({ total: rows.length, rows });
   } catch (e) { next(e); }
 });
 

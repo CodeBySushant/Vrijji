@@ -93,7 +93,10 @@ export default function Orders({ onExpire }) {
           {(rows || []).map((o) => (
             <tr key={o.orderNo} onClick={() => nav('/admin/orders/' + o.orderNo)}
                 className={'a-row-click' + (o.stalled ? ' a-row-flag' : '')}>
-              <td className="mono">{o.orderNo}</td>
+              <td className="mono">
+                {o.orderNo}
+                {o.isDemo && <span className="a-demo-tag">demo</span>}
+              </td>
               <td>
                 {o.address?.fullName}
                 <span className="a-sub mono">{o.address?.phone}</span>

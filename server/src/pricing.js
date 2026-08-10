@@ -24,6 +24,64 @@ const DEFAULTS = {
   vat: { enabled: false, rate: 0.13 },
   margin: { enabled: false, defaultRate: 0, byCategory: {} },
 
+  /* ---- Carriage rules (§7.1) ----
+   * Freight modes are not interchangeable. Air rejects dangerous goods
+   * outright — a lead-acid battery on a passenger flight is an offence, not a
+   * preference — and courier networks cap piece weight. These are enforced
+   * server-side so a hand-built request cannot bypass them.
+   *
+   * HS prefixes are matched against the part's hsCategory; keywords against the
+   * part name and class, since supplier HS data is not always present.
+   */
+  carriage: {
+    enabled: true,
+    modes: {
+      AIR: {
+        maxKgPerPiece: 32,
+        // 8507 accumulators, 3603 igniters, 8104/2805 reactive metals.
+        forbidHsPrefixes: ['8507', '3603', '2805'],
+        forbidKeywords: [
+          'battery', 'batteries', 'accumulator', 'lithium',
+          'airbag', 'air bag', 'inflator', 'seat belt pretensioner', 'pretensioner',
+          'fire extinguisher', 'aerosol', 'paint', 'thinner', 'solvent',
+          'petrol', 'diesel', 'fuel', 'lpg', 'cng', 'gas cylinder',
+          'refrigerant', 'r134', 'shock absorber gas', 'nitrogen',
+        ],
+      },
+      COURIER: {
+        maxKgPerPiece: 30,
+        forbidHsPrefixes: ['8507'],
+        forbidKeywords: ['battery', 'batteries', 'accumulator', 'lithium', 'aerosol', 'airbag'],
+      },
+      // Road is the fallback: heavy, bulky and the dangerous goods air will not
+      // take. Nothing is barred here.
+      ROAD: { maxKgPerPiece: null, forbidHsPrefixes: [], forbidKeywords: [] },
+    },
+  },
+
+  /* ---- Token advance (§5.3) ----
+   * Cash on delivery is the largest financial exposure in the model: Vrijji has
+   * paid for the part, the domestic freight, the international freight and the
+   * duty before the customer has paid anything. A refused parcel is a total
+   * loss on a part sitting on the wrong side of a border.
+   *
+   * A token advance is the standard mitigation. Off by default because it is a
+   * commercial decision (§16 Q9), but wired so it is a settings change.
+   */
+  advance: {
+    enabled: false,
+    percent: 0.25,
+    // Below this the advance is more friction than it is worth.
+    minOrderNpr: 3000,
+    // Above this, require the order in full — the exposure is too large for a
+    // token to cover.
+    fullPrepayAboveNpr: 25000,
+    roundTo: 50,
+  },
+
+  /* Serviceability surcharge is added by the order route, which knows the
+   * delivery district; the engine only needs to know it is a line. */
+
   rounding: 10,
 };
 
@@ -57,6 +115,84 @@ class UnpricedPartError extends Error {
     this.parts = parts;
     this.statusCode = 409;
   }
+}
+
+/**
+ * Why a mode cannot carry a cart, or null when it can.
+ * Returns the first blocking reason — one clear sentence beats a list.
+ */
+function carriageBlock(lines, mode) {
+  const c = settings.carriage;
+  if (!c?.enabled) return null;
+  const rules = c.modes?.[mode];
+  if (!rules) return null;
+
+  for (const l of lines) {
+    const part = l.part || {};
+    const hay = `${part.name || ''} ${part.className || ''} ${part.categoryName || ''}`.toLowerCase();
+    const hs = String(part.hsCategory || '').replace(/\D/g, '');
+
+    const hsHit = (rules.forbidHsPrefixes || []).find((prefix) => hs.startsWith(prefix));
+    if (hsHit) {
+      return { code: 'RESTRICTED', part: part.name || 'An item', reason: 'restricted' };
+    }
+
+    const wordHit = (rules.forbidKeywords || []).find((w) => hay.includes(w));
+    if (wordHit) {
+      return { code: 'RESTRICTED', part: part.name || 'An item', reason: 'restricted', match: wordHit };
+    }
+
+    // Piece weight, not order weight — a courier caps each parcel.
+    const perPiece = Number(part.weightKg) || 0;
+    if (rules.maxKgPerPiece && perPiece > rules.maxKgPerPiece) {
+      return {
+        code: 'TOO_HEAVY',
+        part: part.name || 'An item',
+        reason: 'too heavy',
+        limitKg: rules.maxKgPerPiece,
+        weightKg: perPiece,
+      };
+    }
+  }
+  return null;
+}
+
+/** Every mode with whether it can carry this cart. */
+function carriageOptions(lines) {
+  return ['AIR', 'COURIER', 'ROAD'].map((mode) => {
+    const block = carriageBlock(lines, mode);
+    return { mode, allowed: !block, block };
+  });
+}
+
+class ModeNotAllowedError extends Error {
+  constructor(mode, block) {
+    super(`This order cannot travel by ${mode.toLowerCase()}`);
+    this.name = 'ModeNotAllowedError';
+    this.mode = mode;
+    this.block = block;
+    this.statusCode = 409;
+  }
+}
+
+/**
+ * What the customer must pay up front, if anything.
+ * `required` distinguishes "we ask for a deposit" from "pay it all now".
+ */
+function advanceFor(total) {
+  const a = settings.advance;
+  if (!a?.enabled || total < a.minOrderNpr) {
+    return { required: false, amountNpr: 0, codNpr: total, reason: null, full: false };
+  }
+
+  // Above the ceiling a token does not cover the exposure, so take it all.
+  if (a.fullPrepayAboveNpr && total > a.fullPrepayAboveNpr) {
+    return { required: true, full: true, amountNpr: total, codNpr: 0, reason: 'high_value' };
+  }
+
+  const step = a.roundTo || 1;
+  const amountNpr = Math.min(total, Math.ceil((total * a.percent) / step) * step);
+  return { required: true, full: false, amountNpr, codNpr: total - amountNpr, reason: 'token' };
 }
 
 function chargeableWeight(part, qty, mode) {
@@ -127,6 +263,51 @@ function priceOrder(lines, mode = 'ROAD') {
   const raw = cifNpr + dutyNpr + vatNpr + marginNpr;
   const total = Math.ceil(raw / s.rounding) * s.rounding;
 
+  // Rounding is shown, not hidden. Without this row the itemised lines do not
+  // add up to the figure the customer pays, and §6.3 makes transparency the
+  // whole point of the breakdown panel.
+  //
+  // Derived from the *displayed* values, not from `raw`. Each row is rounded to
+  // two decimals for display, and those roundings accumulate — computing this
+  // from raw left the visible rows a paisa short of the total.
+  const shownRows = [
+    round(goodsNpr),
+    s.freight.enabled ? round(freightNpr) : 0,
+    s.insurance.enabled ? round(insuranceNpr) : 0,
+    s.duty.enabled ? round(dutyNpr) : 0,
+    s.vat.enabled ? round(vatNpr) : 0,
+    s.margin.enabled ? round(marginNpr) : 0,
+  ];
+  const roundingNpr = round(total - shownRows.reduce((a, b) => a + b, 0));
+
+  /* ---- Per-line allocation ----
+   * The cart used to show `unitPrice x qty`, which double-counted anything
+   * charged once per shipment. With a NPR 400 freight minimum, a two-item cart
+   * showed NPR 800 of freight in the lines and NPR 400 in the total — a 390
+   * rupee gap on a single part. Order-level charges are apportioned by goods
+   * value here so the lines always sum to exactly `total`.
+   */
+  const allocations = lines.map((l) => {
+    const lineGoods = Number(l.part.priceInr) * l.qty * s.fxInrToNpr;
+    return { line: l, lineGoods, share: goodsNpr > 0 ? lineGoods / goodsNpr : 1 / lines.length };
+  });
+
+  let allocated = 0;
+  const pricedLines = allocations.map(({ line, share }, i) => {
+    const isLast = i === allocations.length - 1;
+    // The last line absorbs the rounding remainder, so the sum is exact.
+    const lineNpr = isLast ? total - allocated : Math.round(total * share);
+    allocated += lineNpr;
+    return {
+      slug: line.part.slug || null,
+      name: line.part.name || null,
+      qty: line.qty,
+      unitPriceInr: Number(line.part.priceInr),
+      lineNpr,
+      unitNpr: Math.round(lineNpr / line.qty),
+    };
+  });
+
   return {
     fxRate: s.fxInrToNpr,
     mode,
@@ -138,12 +319,22 @@ function priceOrder(lines, mode = 'ROAD') {
       { key: 'duty', label: 'Customs duty', npr: round(dutyNpr), enabled: s.duty.enabled },
       { key: 'vat', label: 'VAT', npr: round(vatNpr), enabled: s.vat.enabled },
       { key: 'margin', label: 'Service fee', npr: round(marginNpr), enabled: s.margin.enabled },
+      // Only shown when it is not zero — a "Rounding NPR 0" row is noise.
+      ...(roundingNpr !== 0
+        ? [{ key: 'rounding', label: 'Rounding', npr: roundingNpr, always: true }]
+        : []),
     ],
+    lines: pricedLines,
+    // So the checkout can disable a mode with a reason rather than letting the
+    // customer pick one that will be refused at the border.
+    carriage: carriageOptions(lines),
+    advance: advanceFor(total),
     goodsNpr: round(goodsNpr),
     freightNpr: round(freightNpr),
     dutyNpr: round(dutyNpr),
     vatNpr: round(vatNpr),
     marginNpr: round(marginNpr),
+    roundingNpr,
     total,
   };
 }
@@ -164,6 +355,10 @@ module.exports = {
   priceOrder,
   priceUnit,
   hasPrice,
+  carriageBlock,
+  carriageOptions,
+  advanceFor,
+  ModeNotAllowedError,
   UnpricedPartError,
   getSettings,
   updateSettings,

@@ -52,12 +52,25 @@ const port = process.env.PORT || 4000;
     ? `pricing: ${rates.keys} setting groups loaded from the database`
     : `pricing: using code defaults (${rates.reason})`);
 
-  // Demo orders so the operations panel opens onto a populated queue without
-  // MySQL. In-memory only — this can never reach a real database.
-  // Set SEED_DEMO_ORDERS=false to start empty.
-  if (!hasDb && process.env.SEED_DEMO_ORDERS !== 'false') {
-    const count = await require('./data/demoOrders').seed(orderStore);
-    console.log(`seeded ${count} demo orders for the operations panel`);
+  // Demo orders so the operations panel opens onto a populated queue.
+  //
+  // On memory this is on by default (nothing there is real). On a database it
+  // must be switched on deliberately with SEED_DEMO_ORDERS=true, and even then
+  // it does nothing unless the order table is empty — so it can never mix demo
+  // rows into a live book or duplicate on restart.
+  const wantSeed = hasDb
+    ? process.env.SEED_DEMO_ORDERS === 'true'
+    : process.env.SEED_DEMO_ORDERS !== 'false';
+
+  if (wantSeed) {
+    try {
+      const r = await require('./data/demoOrders').seed(orderStore);
+      if (r.skipped) console.log(`demo orders: skipped (${r.reason})`);
+      else console.log(`demo orders: seeded ${r.made} for the operations panel`);
+    } catch (e) {
+      // A failed demo seed must never stop the server starting.
+      console.warn('demo orders: seeding failed —', e.message);
+    }
   }
 
   app.listen(port, () => console.log('vrijji api on :' + port));

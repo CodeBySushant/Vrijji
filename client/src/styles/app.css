@@ -560,6 +560,15 @@ img { max-width: 100%; display: block; }
   to   { opacity: 1; transform: none; }
 }
 
+/* A mode the cart cannot legally or physically use. Visibly out of play, with
+   the reason in place of the usual blurb. */
+.opt-blocked {
+  opacity: .55; cursor: not-allowed;
+  background: var(--paper-2);
+}
+.opt-blocked:hover { border-color: var(--line-2); }
+.opt-blocked .opt-radio { border-color: var(--line-2); }
+
 /* ---------- Load more ----------
    Centred under the grid it controls, with the remaining count on the button so
    the customer knows whether it is worth pressing. */
@@ -607,6 +616,15 @@ img { max-width: 100%; display: block; }
 .cat-name { font-family: var(--display); font-weight: 600; font-size: var(--t-md); letter-spacing: -.03em; }
 .cat-blurb { font-size: var(--t-sm); color: var(--ink-2); margin-top: var(--s1); }
 .cat-count { font-family: var(--mono); font-size: var(--t-xs); color: var(--ink-3); }
+
+/* A mode the cart cannot legally or physically use. Visibly out of play, with
+   the reason in place of the usual blurb. */
+.opt-blocked {
+  opacity: .55; cursor: not-allowed;
+  background: var(--paper-2);
+}
+.opt-blocked:hover { border-color: var(--line-2); }
+.opt-blocked .opt-radio { border-color: var(--line-2); }
 
 /* ---------- Load more ----------
    Centred under the grid it controls, with the remaining count on the button so

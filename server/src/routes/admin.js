@@ -2,6 +2,9 @@ const router = require('express').Router();
 const jwt = require('jsonwebtoken');
 const { orderStore } = require('../store/orderStore');
 const { opsStore } = require('../store/opsStore');
+const { partCacheStore } = require('../store/partCacheStore');
+const { auditStore } = require('../store/auditStore');
+const { geoStore } = require('../store/geoStore');
 const { getSettings, DEFAULTS } = require('../pricing');
 const settingsStore = require('../store/settingsStore');
 const { requireAdmin, COOKIE, SECRET } = require('../middleware/requireAdmin');
@@ -59,11 +62,15 @@ function estimatedKg(order) {
   return order.items.reduce((sum, i) => sum + (i.weightKg || 0) * i.qty, 0);
 }
 
-/** Everything the panel needs that the storefront does not. */
-function enrich(order) {
-  const weighIn = opsStore.getWeighIn(order.orderNo);
-  const collection = opsStore.getCollection(order.orderNo);
-  const consignment = opsStore.consignmentFor(order.orderNo);
+/** Everything the panel needs that the storefront does not.
+ *  Async because ops records are persisted now, not held in memory. */
+async function enrich(order) {
+  const [weighIn, collection, consignment, opsNotes] = await Promise.all([
+    opsStore.getWeighIn(order.orderNo),
+    opsStore.getCollection(order.orderNo),
+    opsStore.consignmentFor(order.orderNo),
+    opsStore.getNotes(order.orderNo),
+  ]);
   const estKg = estimatedKg(order);
   const ageHours = hoursSince(order.placedAt);
 
@@ -80,13 +87,16 @@ function enrich(order) {
         : null,
     collection,
     consignmentRef: consignment?.ref || null,
-    notes: opsStore.getNotes(order.orderNo),
+    // Seeded rehearsal data, so the panel can label it rather than letting it
+    // pass for a real customer order.
+    isDemo: typeof order.notes === 'string' && order.notes.includes('[demo-seed]'),
+    notes: opsNotes,
   };
 }
 
 async function allOrders() {
   const rows = await orderStore.list({ limit: 500 });
-  return rows.map(enrich);
+  return Promise.all(rows.map(enrich));
 }
 
 /* ------------------------------------------------------------------- stats */
@@ -155,6 +165,7 @@ router.get('/stats', async (req, res, next) => {
         margin: s.margin.enabled,
       },
       storage: process.env.DATABASE_URL ? 'mysql' : 'memory',
+      partCache: await partCacheStore.stats(),
       catalog: process.env.CATALOG_SOURCE || 'mock',
     });
   } catch (e) { next(e); }
@@ -190,7 +201,7 @@ router.get('/orders/:orderNo', async (req, res, next) => {
   try {
     const order = await orderStore.findByNo(req.params.orderNo.toUpperCase());
     if (!order) return res.status(404).json({ error: 'No order with that number' });
-    res.json(enrich(order));
+    res.json(await enrich(order));
   } catch (e) { next(e); }
 });
 
@@ -206,9 +217,16 @@ router.patch('/orders/:orderNo/status', async (req, res, next) => {
       return res.status(400).json({ error: 'Unknown Nepal status' });
     }
 
+    const before = await orderStore.findByNo(orderNo);
     const updated = await orderStore.setStatus(orderNo, { statusIndia, statusNepal });
     if (!updated) return res.status(404).json({ error: 'No order with that number' });
-    res.json(enrich(updated));
+
+    auditStore.log({
+      action: 'order.status', entity: 'order', entityId: orderNo,
+      before: before && { statusIndia: before.statusIndia, statusNepal: before.statusNepal },
+      after: { statusIndia: updated.statusIndia, statusNepal: updated.statusNepal },
+    });
+    res.json(await enrich(updated));
   } catch (e) { next(e); }
 });
 
@@ -217,8 +235,8 @@ router.post('/orders/:orderNo/notes', async (req, res, next) => {
     const orderNo = req.params.orderNo.toUpperCase();
     const body = String(req.body?.body || '').trim();
     if (!body) return res.status(400).json({ error: 'Note is empty' });
-    opsStore.addNote(orderNo, { body });
-    res.status(201).json({ notes: opsStore.getNotes(orderNo) });
+    await opsStore.addNote(orderNo, { body });
+    res.status(201).json({ notes: await opsStore.getNotes(orderNo) });
   } catch (e) { next(e); }
 });
 
@@ -291,11 +309,25 @@ router.post('/hub/:orderNo/weigh', async (req, res, next) => {
     const actualKg = Number(req.body?.actualKg);
     if (!(actualKg > 0)) return res.status(400).json({ error: 'Enter a weight above zero' });
 
-    opsStore.weighIn(orderNo, { actualKg, notes: req.body?.notes });
+    await opsStore.weighIn(orderNo, { actualKg, notes: req.body?.notes });
+    auditStore.log({
+      action: 'hub.weigh', entity: 'order', entityId: orderNo,
+      before: { estimatedKg: estimatedKg(order) }, after: { actualKg },
+    });
+
+    // The learning loop §12 asks for: a single-line order that has been weighed
+    // teaches us that part's real mass, so every future quote uses it instead of
+    // the category estimate. Multi-line parcels are ambiguous and are skipped.
+    if (order.items.length === 1 && order.items[0].qty === 1) {
+      const item = order.items[0];
+      if (item.supplierId || item.slug) {
+        await partCacheStore.setWeight(item.supplierId || item.slug, actualKg);
+      }
+    }
     if (order.statusIndia !== 'AT_HUB') {
       await orderStore.setStatus(orderNo, { statusIndia: 'AT_HUB' });
     }
-    res.json(enrich(await orderStore.findByNo(orderNo)));
+    res.json(await enrich(await orderStore.findByNo(orderNo)));
   } catch (e) { next(e); }
 });
 
@@ -306,7 +338,7 @@ router.get('/shipments', async (req, res, next) => {
     const orders = await allOrders();
     const byNo = new Map(orders.map((o) => [o.orderNo, o]));
 
-    const consignments = opsStore.listConsignments().map((c) => {
+    const consignments = (await opsStore.listConsignments()).map((c) => {
       const rows = c.orderNos.map((n) => byNo.get(n)).filter(Boolean);
       return {
         ...c,
@@ -354,7 +386,7 @@ router.post('/shipments', async (req, res, next) => {
       eligible.push(no);
     }
 
-    const consignment = opsStore.createConsignment({ mode, orderNos: eligible });
+    const consignment = await opsStore.createConsignment({ mode, orderNos: eligible });
     for (const no of eligible) {
       await orderStore.setStatus(no, { statusNepal: 'EXPORT_READY' });
     }
@@ -364,7 +396,7 @@ router.post('/shipments', async (req, res, next) => {
 
 router.post('/shipments/:ref/dispatch', async (req, res, next) => {
   try {
-    const consignment = opsStore.dispatchConsignment(req.params.ref);
+    const consignment = await opsStore.dispatchConsignment(req.params.ref);
     if (!consignment) return res.status(404).json({ error: 'No consignment with that reference' });
     for (const no of consignment.orderNos) {
       await orderStore.setStatus(no, { statusNepal: 'IN_TRANSIT' });
@@ -425,13 +457,20 @@ router.post('/cod/:orderNo/collect', async (req, res, next) => {
     const collectedNpr = Number(req.body?.collectedNpr);
     if (!(collectedNpr >= 0)) return res.status(400).json({ error: 'Enter the amount collected' });
 
-    opsStore.collect(orderNo, {
+    await opsStore.collect(orderNo, {
       collectedNpr,
       collectedBy: req.body?.collectedBy,
       notes: req.body?.notes,
     });
+
+    // Cash. If any entry in the trail matters, it is this one.
+    auditStore.log({
+      action: 'cod.collect', entity: 'order', entityId: orderNo,
+      before: { expectedNpr: order.codDueNpr },
+      after: { collectedNpr, collectedBy: req.body?.collectedBy || 'unassigned' },
+    });
     await orderStore.setStatus(orderNo, { statusNepal: 'DELIVERED' });
-    res.json(enrich(await orderStore.findByNo(orderNo)));
+    res.json(await enrich(await orderStore.findByNo(orderNo)));
   } catch (e) { next(e); }
 });
 
@@ -448,7 +487,11 @@ router.get('/settings', (req, res) => {
 
 // Whole sub-objects only. pricing.js does a shallow merge, so posting a partial
 // `freight` would silently drop the mode rate table.
-const WRITABLE = ['fxInrToNpr', 'freight', 'insurance', 'duty', 'vat', 'margin', 'rounding'];
+const WRITABLE = [
+  'fxInrToNpr', 'freight', 'insurance', 'duty', 'vat', 'margin', 'rounding',
+  // Both were being dropped silently: a PATCH returned 200 and changed nothing.
+  'advance', 'carriage',
+];
 
 router.patch('/settings', async (req, res, next) => {
   try {
@@ -458,7 +501,17 @@ router.patch('/settings', async (req, res, next) => {
     }
     if (!Object.keys(patch).length) return res.status(400).json({ error: 'Nothing to change' });
 
+    const before = JSON.parse(JSON.stringify(getSettings()));
     const result = await settingsStore.save(patch);
+
+    // Pricing edits change what every customer is charged, so they are the
+    // single most important thing in the trail.
+    auditStore.log({
+      action: 'settings.update', entity: 'settings',
+      before: Object.fromEntries(Object.keys(patch).map((k) => [k, before[k]])),
+      after: patch,
+    });
+
     res.json(result);
   } catch (e) { next(e); }
 });
@@ -472,14 +525,60 @@ router.post('/settings/reset', async (req, res, next) => {
 
 /* ---------------------------------------------------------- serviceability */
 
-router.get('/geo', (req, res) => {
-  const rows = [];
-  for (const [province, districts] of Object.entries(geo)) {
-    for (const [district, munis] of Object.entries(districts)) {
-      rows.push({ province, district, municipalities: munis.length });
-    }
-  }
-  res.json({ rows });
+router.get('/geo', async (req, res, next) => {
+  try {
+    const rows = await geoStore.list();
+    res.json({
+      persisted: geoStore.persisted,
+      rows: rows.map((r) => ({
+        province: r.province,
+        district: r.district,
+        municipalities: r.municipalities.length,
+        serviceable: r.serviceable,
+        surchargeNpr: r.surchargeNpr,
+      })),
+    });
+  } catch (e) { next(e); }
+});
+
+router.patch('/geo/:district', async (req, res, next) => {
+  try {
+    const district = req.params.district;
+    const current = (await geoStore.list()).find(
+      (r) => r.district.toLowerCase() === district.toLowerCase()
+    );
+    if (!current) return res.status(404).json({ error: 'No such district' });
+    // Snapshot, not a reference — setDistrict mutates the row in place, which
+    // made the audit entry read "changed from X to X".
+    const before = { serviceable: current.serviceable, surchargeNpr: current.surchargeNpr };
+
+    const row = await geoStore.setDistrict(district, {
+      serviceable: req.body?.serviceable,
+      surchargeNpr: req.body?.surchargeNpr,
+    });
+
+    auditStore.log({
+      action: 'geo.update', entity: 'geo', entityId: district,
+      before: { serviceable: before.serviceable, surchargeNpr: before.surchargeNpr },
+      after: { serviceable: row.serviceable, surchargeNpr: row.surchargeNpr },
+    });
+
+    res.json(row);
+  } catch (e) { next(e); }
+});
+
+/** Recent activity, newest first. */
+router.get('/audit', async (req, res, next) => {
+  try {
+    res.json({
+      persisted: auditStore.persisted,
+      rows: await auditStore.list({
+        limit: Number(req.query.limit) || 100,
+        entity: req.query.entity,
+        entityId: req.query.entityId,
+      }),
+    });
+  } catch (e) { next(e); }
 });
 
 module.exports = router;

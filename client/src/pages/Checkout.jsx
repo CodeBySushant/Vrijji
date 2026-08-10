@@ -2,6 +2,27 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../lib/api';
 import { npr } from '../lib/format';
+
+/**
+ * A cart line's share of the order total, taken from the server quote so the
+ * lines always sum to exactly what the customer pays. Falls back to the
+ * indicative unit price only while the quote is still loading.
+ */
+/** Plain-language reason a mode is unavailable. */
+function blockReason(t, block) {
+  if (!block) return '';
+  if (block.code === 'TOO_HEAVY') {
+    return t('co.blockHeavy')
+      .replace('{part}', block.part)
+      .replace('{limit}', block.limitKg);
+  }
+  return t('co.blockRestricted').replace('{part}', block.part);
+}
+
+function lineTotal(quote, item) {
+  const hit = quote?.lines?.find((l) => l.slug === item.slug);
+  return hit ? hit.lineNpr : item.priceNpr * item.qty;
+}
 import { useI18n } from '../lib/i18n';
 import { useCart } from '../lib/cart';
 import { Receipt, PartGlyph } from '../components';
@@ -58,7 +79,11 @@ export function Cart() {
                   </select>
                 </div>
                 <div className="mono" style={{ minWidth: 100, textAlign: 'right' }}>
-                  {npr(i.priceNpr * i.qty)}
+                  {/* The engine's allocated share, not unitPrice x qty. Charges
+                      billed once per shipment (the freight minimum especially)
+                      were otherwise counted once per line, so the lines could
+                      overstate the order by hundreds of rupees. */}
+                  {npr(lineTotal(quote, i))}
                 </div>
               </div>
             </div>
@@ -212,18 +237,27 @@ export function Checkout() {
           <section>
             <span className="eyebrow">{t('co.speed')}</span>
             <div className="stack" style={{ marginTop: 'var(--s3)' }}>
-              {modes.map((m) => (
-                <button key={m.id} type="button"
-                        className={'opt' + (mode === m.id ? ' on' : '')}
-                        onClick={() => setMode(m.id)} aria-pressed={mode === m.id}>
+              {modes.map((m) => {
+                // Air will not take a battery and a courier will not take a
+                // 34kg bumper. Disable those with the reason showing, rather
+                // than letting the order be refused later at the hub.
+                const rule = quote?.carriage?.find((c) => c.mode === m.id);
+                const blocked = rule ? !rule.allowed : false;
+                return (
+                <button key={m.id} type="button" disabled={blocked}
+                        className={'opt' + (mode === m.id ? ' on' : '') + (blocked ? ' opt-blocked' : '')}
+                        onClick={() => !blocked && setMode(m.id)} aria-pressed={mode === m.id}>
                   <span className="opt-radio" />
                   <span style={{ flex: 1, textAlign: 'left' }}>
                     <span style={{ fontFamily: 'var(--display)', fontWeight: 600, fontSize: 'var(--t-sm)' }}>{m.name}</span>
-                    <span className="dim" style={{ display: 'block', fontSize: 'var(--t-xs)' }}>{m.note}</span>
+                    <span className="dim" style={{ display: 'block', fontSize: 'var(--t-xs)' }}>
+                      {blocked ? blockReason(t, rule.block) : m.note}
+                    </span>
                   </span>
                   <span className="mono" style={{ fontSize: 'var(--t-xs)' }}>{m.time}</span>
                 </button>
-              ))}
+                );
+              })}
             </div>
             <p className="dim" style={{ fontSize: 'var(--t-xs)', marginTop: 'var(--s3)' }}>{t('co.freightNote')}</p>
           </section>

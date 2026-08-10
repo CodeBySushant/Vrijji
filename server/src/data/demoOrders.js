@@ -1,8 +1,18 @@
 // Demo order book for the operations panel.
 //
 // Goes through the real order store and the real pricing engine, so the figures
-// on screen are genuinely computed rather than typed in. In-memory only: the
-// caller in index.js gates this on there being no DATABASE_URL.
+// on screen are genuinely computed rather than typed in.
+//
+// Works against MySQL as well as memory, because rehearsing the ops walkthrough
+// (§19.5 calls it the most persuasive part of the demo) is impossible with an
+// empty queue. Three guards make that safe:
+//
+//   1. It is opt-in. SEED_DEMO_ORDERS must be an explicit "true" on a database;
+//      the memory store defaults to seeding because nothing there is real.
+//   2. It is idempotent. If the order table is not empty it does nothing, so a
+//      restart never duplicates and it can never appear alongside real orders.
+//   3. Every seeded order is tagged, so `clear()` can remove exactly these and
+//      nothing else.
 
 const { PARTS } = require('./catalog');
 const { priceOrder } = require('../pricing');
@@ -56,7 +66,16 @@ function pick(category, n, offset) {
   return out;
 }
 
-async function seed(orderStore) {
+// Written into each seeded order's notes so they can be identified later.
+const DEMO_TAG = '[demo-seed]';
+
+async function seed(orderStore, { force = false } = {}) {
+  // Never add demo rows to a book that already has orders in it.
+  const existing = await orderStore.count();
+  if (existing > 0 && !force) {
+    return { made: 0, skipped: true, reason: `${existing} orders already present` };
+  }
+
   let made = 0;
 
   for (let i = 0; i < CUSTOMERS.length; i++) {
@@ -86,6 +105,7 @@ async function seed(orderStore) {
       // A couple of customers paid a token advance, so the cash ledger has
       // both full-COD and part-paid rows.
       advanceNpr: i === 4 ? Math.round(quote.total * 0.3) : 0,
+      notes: DEMO_TAG,
     });
 
     // Backdate so the queue shows a realistic spread of ages, including
@@ -100,7 +120,7 @@ async function seed(orderStore) {
     made++;
   }
 
-  return made;
+  return { made, skipped: false };
 }
 
-module.exports = { seed };
+module.exports = { seed, DEMO_TAG };
