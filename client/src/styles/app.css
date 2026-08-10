@@ -141,7 +141,7 @@ img { max-width: 100%; display: block; }
 }
 .hdr-inner {
   display: flex; align-items: center; gap: var(--s3);
-  height: 68px;
+  height: var(--hdr-h, 68px);
 }
 .logo {
   white-space: nowrap;
@@ -272,13 +272,38 @@ img { max-width: 100%; display: block; }
 }
 
 
-/* ---------- Mobile drawer ---------- */
+/* ---------- Mobile drawer ----------
+   Previously an in-flow block, so opening it pushed the page down and the body
+   kept scrolling behind the menu. It is now a fixed overlay pinned under the
+   header, with its own scroll and a scrim that closes on tap. */
+.drawer-scrim {
+  position: fixed;
+  inset: var(--hdr-h, 68px) 0 0;
+  background: rgba(17, 17, 17, .38);
+  z-index: 48;
+  animation: aFadeIn .2s var(--ease) both;
+}
+@keyframes aFadeIn { from { opacity: 0; } to { opacity: 1; } }
+
 .drawer {
+  position: fixed;
+  top: var(--hdr-h, 68px); left: 0; right: 0;
+  max-height: calc(100dvh - var(--hdr-h, 68px));
+  z-index: 49;
   border-top: 1px solid var(--line);
   background: var(--paper);
   padding-block: var(--s3) var(--s4);
-  animation: stepIn .22s var(--ease) both;
+  /* The drawer scrolls, not the page behind it. */
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  box-shadow: 0 18px 40px -18px rgba(17, 17, 17, .3);
+  animation: drawerIn .24s var(--ease) both;
 }
+@keyframes drawerIn {
+  from { opacity: 0; transform: translateY(-10px); }
+  to   { opacity: 1; transform: none; }
+}
+.drawer-inner { display: grid; gap: var(--s3); }
 .drawer nav { display: grid; }
 .drawer a {
   padding: 12px 0;
@@ -287,6 +312,24 @@ img { max-width: 100%; display: block; }
 }
 .drawer a:last-child { border-bottom: 0; }
 .drawer a.on { color: var(--green); }
+.drawer-auth {
+  display: grid; gap: var(--s2);
+  padding-top: var(--s3);
+  border-top: 1px solid var(--line);
+}
+.drawer-user {
+  display: flex; align-items: center; gap: var(--s3);
+  padding-bottom: var(--s2);
+}
+.drawer-avatar {
+  width: 38px; height: 38px; border-radius: 50%; flex: none;
+  background: var(--green-pale); color: var(--green);
+  display: grid; place-items: center;
+  font-family: var(--display); font-weight: 700; font-size: var(--t-md);
+}
+.drawer-user strong { display: block; font-size: var(--t-sm); }
+.drawer-user small { display: block; font-size: var(--t-xs); color: var(--ink-3); }
+
 .drawer-search input {
   width: 100%;
   font-family: var(--body); font-size: var(--t-sm);
@@ -827,45 +870,112 @@ ul.socials {
   .burger { display: block; }
 }
 @media (max-width: 980px) {
-  .hero-grid { grid-template-columns: 1fr; gap: var(--s6); }
   .cat-grid { grid-template-columns: repeat(2, 1fr); }
   .parts-grid { grid-template-columns: repeat(3, 1fr); }
   .tile-grid { grid-template-columns: repeat(3, 1fr); }
+  .ftr-grid { grid-template-columns: 1fr 1fr; }
+
+  /* Tablet: stack, but keep the landscape photo — the portrait crop is only
+     right once the viewport is genuinely narrow. */
   .hero-grid { grid-template-columns: 1fr; gap: var(--s6); }
   .hero-photo { min-height: 0; }
   .hero h1 { max-width: 18ch; }
-  .plate { max-width: 520px; }
-  .ftr-grid { grid-template-columns: 1fr 1fr; }
+  .plate { max-width: 560px; }
 }
 @media (max-width: 720px) {
   .band { padding-block: var(--s7); }
   .parts-grid { grid-template-columns: repeat(2, 1fr); gap: var(--s3); }
-  /* Portrait crop on phones — the landscape frame loses the car entirely. */
-  .hero-bg {
-    background-image: url('/hero-mobile.webp');
-    background-position: 50% 22%;
-  }
-  .hero-bg::after {
-    background:
-      linear-gradient(to bottom, rgba(255,255,255,.95) 0%, rgba(255,255,255,.88) 42%, rgba(255,255,255,.55) 100%);
-  }
-  .modes { max-width: none; flex-wrap: wrap; }
-  .mode { flex: 1 1 46%; }
   .tile-grid { grid-template-columns: repeat(2, 1fr); gap: var(--s3); }
-  .modes { flex-direction: column; }
-  .mode { border-right: 0; border-bottom: 1px solid var(--line); }
-  .mode:last-child { border-bottom: 0; }
+
+  /* ---------- Phone hero ----------
+     The portrait photo is bright sky at the top and the car low in frame, so
+     the headline sits over the sky and the photo ends before the card begins.
+     Stretching one image behind the whole stacked column would crop the car
+     out and leave text over tarmac. */
+  .hero-photo {
+    /* Beats `.hero-photo`'s own padding, which a bare `.hero` rule could not. */
+    padding-block: 0 var(--s6);
+    min-height: 0;
+    display: block;
+  }
+  .hero-bg {
+    bottom: auto; height: 60%;
+    background-image: url('/hero-mobile.webp');
+    background-position: 50% 26%;
+  }
+  /* Readable at the top, photo visible through the middle, solid white by the
+     time the card arrives so it never sits half on an image. */
+  .hero-bg::after {
+    background: linear-gradient(to bottom,
+      rgba(255,255,255,.94) 0%,
+      rgba(255,255,255,.78) 22%,
+      rgba(255,255,255,.34) 44%,
+      rgba(255,255,255,.70) 78%,
+      #fff 100%);
+  }
+
+  /* `display: contents` lifts the copy's children into the flex column so the
+     card can be ordered above the mode strip. On a phone the action should come
+     before the supporting detail. */
+  .hero-grid { display: flex; flex-direction: column; gap: 0; }
+  .hero-copy { display: contents; }
+  .hero-copy > .eyebrow { order: 1; }
+  .hero-copy > h1      { order: 2; }
+  .hero-rule           { order: 3; }
+  .hero p.lede         { order: 4; }
+  .plate               { order: 5; }
+  .modes               { order: 6; }
+
+  .hero-copy > .eyebrow { padding-top: var(--s6); display: block; }
+  .hero h1 {
+    font-size: clamp(1.95rem, 8.6vw, 2.6rem);
+    max-width: 15ch;
+    margin-top: var(--s3);
+  }
+  .hero-rule { margin: var(--s3) 0 var(--s3); }
+  .hero p.lede {
+    font-size: var(--t-sm);
+    max-width: 38ch;
+    margin-bottom: var(--s5);
+  }
+
+  .plate { max-width: none; margin-bottom: var(--s4); }
+  .plate-top { padding: var(--s3) var(--s3) var(--s2); }
+  .plate-body { padding: 0 var(--s3) var(--s3); }
+
+  /* Three compact columns, icon over label — a vertical list of three took
+     half the screen for information that is glanceable. */
+  .modes {
+    display: grid; grid-template-columns: repeat(3, 1fr);
+    max-width: none; background: var(--paper);
+  }
+  .mode {
+    flex: none;
+    flex-direction: column; align-items: flex-start; gap: 6px;
+    padding: var(--s3) 10px;
+    border-right: 1px solid var(--line);
+    border-bottom: 0;
+  }
+  .mode:last-child { border-right: 0; }
+  .mode-name { font-size: var(--t-xs); }
+  .mode-time { font-size: 11px; }
   .hdr-search { display: none; }
+  /* Sign in moves into the drawer on phones — see .drawer-auth. Hiding it here
+     without that would leave no way to reach an account on a phone. */
   .signin-btn { display: none; }
-  .hdr-inner { height: 60px; }
+  :root { --hdr-h: 60px; }
   .field-row { grid-template-columns: 1fr; }
   .ftr-grid { grid-template-columns: 1fr; }
-  .hero { padding-block: var(--s6) var(--s5); }
 }
 @media (max-width: 420px) {
   .cat-grid { grid-template-columns: 1fr; }
   .parts-grid { grid-template-columns: 1fr; }
   .tile-grid { grid-template-columns: 1fr; }
+  /* Under ~400px three columns leave no room for "Express courier". */
+  .modes { grid-template-columns: 1fr 1fr; }
+  .mode:nth-child(2) { border-right: 0; }
+  .mode:nth-child(3) { border-top: 1px solid var(--line); grid-column: 1 / -1; }
+  .hero-bg { height: 56%; }
 }
 
 @media (prefers-reduced-motion: reduce) {

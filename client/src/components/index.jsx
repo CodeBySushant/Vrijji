@@ -203,12 +203,31 @@ function AccountMenu() {
 export function Header() {
   const { count } = useCart();
   const { t } = useI18n();
+  const { user, logout } = useAuth();
   const [q, setQ] = useState('');
   const [menu, setMenu] = useState(false);
   const nav = useNavigate();
   const loc = useLocation();
 
   useEffect(() => { setMenu(false); }, [loc.pathname]);
+
+  // The drawer is an overlay, so the page behind it must not scroll. Without
+  // this the body kept scrolling under the open menu.
+  useEffect(() => {
+    if (!menu) return;
+    const { overflow, paddingRight } = document.body.style;
+    // Compensate for the scrollbar so the header does not jump on lock.
+    const gap = window.innerWidth - document.documentElement.clientWidth;
+    document.body.style.overflow = 'hidden';
+    if (gap > 0) document.body.style.paddingRight = gap + 'px';
+    const esc = (e) => e.key === 'Escape' && setMenu(false);
+    document.addEventListener('keydown', esc);
+    return () => {
+      document.body.style.overflow = overflow;
+      document.body.style.paddingRight = paddingRight;
+      document.removeEventListener('keydown', esc);
+    };
+  }, [menu]);
 
   const submit = (e) => {
     e.preventDefault();
@@ -266,21 +285,54 @@ export function Header() {
       </div>
 
       {menu && (
-        <div className="drawer">
-          <div className="wrap">
-            <form onSubmit={submit} role="search" className="drawer-search">
-              <input value={q} onChange={(e) => setQ(e.target.value)}
-                     placeholder={t('search.placeholder')} aria-label={t('search.aria')} />
-            </form>
-            <nav>
-              {links.map(([to, label]) => (
-                <NavLink key={to} to={to} className={({ isActive }) => (isActive ? 'on' : '')}>
-                  {label}
-                </NavLink>
-              ))}
-            </nav>
+        <>
+          {/* Tapping away closes it, which is what people expect from a drawer. */}
+          <div className="drawer-scrim" onClick={() => setMenu(false)} aria-hidden="true" />
+          <div className="drawer" role="dialog" aria-modal="true" aria-label={t('nav.menu')}>
+            <div className="wrap drawer-inner">
+              <form onSubmit={submit} role="search" className="drawer-search">
+                <input value={q} onChange={(e) => setQ(e.target.value)}
+                       placeholder={t('search.placeholder')} aria-label={t('search.aria')} />
+              </form>
+              <nav>
+                {links.map(([to, label]) => (
+                  <NavLink key={to} to={to} className={({ isActive }) => (isActive ? 'on' : '')}>
+                    {label}
+                  </NavLink>
+                ))}
+              </nav>
+
+              {/* Sign in is hidden in the top bar on phones for space, so it has
+                  to live here — otherwise there is no way to reach an account
+                  on a phone at all. */}
+              <div className="drawer-auth">
+                {user ? (
+                  <>
+                    <div className="drawer-user">
+                      <span className="drawer-avatar">
+                        {(user.name || user.email || '?').trim().charAt(0).toUpperCase()}
+                      </span>
+                      <span>
+                        <strong>{user.name || t('nav.account')}</strong>
+                        <small>{user.email}</small>
+                      </span>
+                    </div>
+                    <Link to="/track" className="btn btn-ghost btn-block">{t('nav.orders')}</Link>
+                    <button type="button" className="btn btn-ghost btn-block"
+                            onClick={async () => { setMenu(false); await logout(); nav('/'); }}>
+                      {t('nav.signout')}
+                    </button>
+                  </>
+                ) : (
+                  <Link to="/login" state={{ from: loc.pathname }}
+                        className="btn btn-primary btn-block">
+                    {t('nav.signin')}
+                  </Link>
+                )}
+              </div>
+            </div>
           </div>
-        </div>
+        </>
       )}
     </header>
   );
