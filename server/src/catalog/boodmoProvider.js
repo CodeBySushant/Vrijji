@@ -286,7 +286,9 @@ class BoodmoProvider extends CatalogProvider {
       weightKg: estimateWeightKg({ className, groupName, name: info.name }),
       weightIsEstimated: true,
 
-      stock: best?.qty ?? null,
+      // A real count only when someone actually holds stock; otherwise unknown,
+      // which the UI renders as "Availability on request" and keeps orderable.
+      stock: best?.hasStock ? best.qty : null,
       etaDays: best
         ? (best.deliveryDispatchDays ?? 0) + (best.deliveryLogisticDays ?? 0)
         : null,
@@ -472,14 +474,30 @@ function describeConfiguration(c) {
   return years ? `${bits.join(' ')} (${years})` : bits.join(' ');
 }
 
-/** Cheapest in-stock offer; falls back to cheapest overall. */
+/**
+ * Cheapest offer that can actually be sold, falling back to the cheapest priced
+ * offer for its price and delivery estimate.
+ *
+ * `hasStock` is the important part. Falling back to a zero-quantity offer and
+ * passing its `qty: 0` through as the part's stock made the page read "Out of
+ * stock" and disabled Add to cart — but a seller holding none on hand is not
+ * the same as the part being unavailable. Vrijji buys to order, boodmo still
+ * lists it, and §8 already handles a genuine supplier stockout after the order
+ * through PARTIALLY_PROCURED.
+ *
+ * So: quote the price, but report stock as unknown rather than as zero.
+ */
 function pickBestOffer(offers) {
   if (!Array.isArray(offers) || !offers.length) return null;
   const priced = offers.filter((o) => Number(o.price) > 0);
   if (!priced.length) return null;
+
   const inStock = priced.filter((o) => Number(o.qty) > 0);
   const pool = inStock.length ? inStock : priced;
-  return pool.reduce((best, o) => (Number(o.price) < Number(best.price) ? o : best));
+  const best = pool.reduce((a, o) => (Number(o.price) < Number(a.price) ? o : a));
+
+  // Marked so the caller can tell "5 in stock" from "nobody has it on hand".
+  return { ...best, hasStock: inStock.length > 0 };
 }
 
 module.exports = { BoodmoProvider, makeSlug, idFromSlug, normaliseHs, pickBestOffer, yearRange };
