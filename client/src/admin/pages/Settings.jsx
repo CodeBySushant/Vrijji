@@ -67,6 +67,8 @@ export default function Settings({ onExpire }) {
         freight: s.freight,
         insurance: s.insurance,
         duty: s.duty,
+        excise: s.excise,
+        greenTax: s.greenTax,
         vat: s.vat,
         margin: s.margin,
         rounding: s.rounding,
@@ -207,7 +209,14 @@ export default function Settings({ onExpire }) {
               actions={<Toggle on={s.duty.enabled} label="apply"
                                onChange={(v) => edit((n) => { n.duty.enabled = v; })} />}
             >
-              <Field label="Default rate" hint="Used for any HS code without its own row.">
+              <Toggle on={s.duty?.useTariff} label="use FY 2083/84 tariff"
+                      onChange={(v) => edit((n) => { n.duty.useTariff = v; })} />
+              <p className="a-footnote">
+                With this on, rates come from the 1,596-line Nepal tariff by HS
+                code — 8-digit first, then the 6-digit family. The table below
+                still overrides per code.
+              </p>
+              <Field label="Fallback rate" hint="Used for any HS code the tariff does not cover.">
                 <input className="mono" style={{ maxWidth: 140 }} value={s.duty.defaultRate}
                        onChange={(e) => edit((n) => { n.duty.defaultRate = Number(e.target.value) || 0; })} />
               </Field>
@@ -233,6 +242,47 @@ export default function Settings({ onExpire }) {
                 </tbody>
               </table>
             </Panel>
+
+            {/* Both arrived with the FY 2083/84 tariff. Excise hits filters at
+                5% and batteries at 15%; green tax is new this year and easy to
+                miss entirely. Neither was controllable from this screen. */}
+            <div className="a-cols-2">
+              <Panel
+                label="Excise duty"
+                actions={<Toggle on={s.excise?.enabled} label="apply"
+                                 onChange={(v) => edit((n) => { n.excise.enabled = v; })} />}
+              >
+                <Toggle on={s.excise?.useTariff} label="use tariff rates"
+                        onChange={(v) => edit((n) => { n.excise.useTariff = v; })} />
+                <Field label="Fallback rate"
+                       hint="Used only when the tariff has no line for the part's HS code.">
+                  <input className="mono" value={s.excise?.defaultRate ?? 0}
+                         onChange={(e) => edit((n) => { n.excise.defaultRate = Number(e.target.value) || 0; })} />
+                </Field>
+                <Toggle on={s.excise?.onCif} label="base includes freight"
+                        onChange={(v) => edit((n) => { n.excise.onCif = v; })} />
+                <p className="a-footnote">
+                  Nepal customs practice assesses on CIF. Riddi's production
+                  function uses cost instead — turn this off to match it exactly.
+                </p>
+              </Panel>
+
+              <Panel
+                label="Green tax"
+                actions={<Toggle on={s.greenTax?.enabled} label="apply"
+                                 onChange={(v) => edit((n) => { n.greenTax.enabled = v; })} />}
+              >
+                <Toggle on={s.greenTax?.useTariff} label="use tariff rates"
+                        onChange={(v) => edit((n) => { n.greenTax.useTariff = v; })} />
+                <Field label="Fallback rate" hint="Batteries 15%, lighting and plugs 5%.">
+                  <input className="mono" value={s.greenTax?.defaultRate ?? 0}
+                         onChange={(e) => edit((n) => { n.greenTax.defaultRate = Number(e.target.value) || 0; })} />
+                </Field>
+                <p className="a-footnote">
+                  Introduced in FY 2083/84 and charged on CIF, like customs.
+                </p>
+              </Panel>
+            </div>
 
             <Panel
               label="Vrijji margin"

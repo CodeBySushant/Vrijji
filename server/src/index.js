@@ -32,6 +32,14 @@ app.use('/api/admin', require('./routes/admin'));
 
 app.use((req, res) => res.status(404).json({ error: 'Route not found' }));
 app.use((err, req, res, next) => {
+  // A malformed JSON body is the caller's problem, not a server fault, and
+  // reporting it as 500 sends people hunting in the wrong place.
+  if (err?.type === 'entity.parse.failed' || err instanceof SyntaxError) {
+    return res.status(400).json({
+      error: 'That request body is not valid JSON',
+      detail: err.message,
+    });
+  }
   console.error(err);
   res.status(500).json({ error: 'Something broke on our side. Try again.' });
 });

@@ -487,10 +487,13 @@ router.get('/settings', (req, res) => {
 
 // Whole sub-objects only. pricing.js does a shallow merge, so posting a partial
 // `freight` would silently drop the mode rate table.
+// Anything the pricing engine exposes must be listed here, or a PATCH returns
+// 200 and quietly changes nothing. That has now caught four settings.
 const WRITABLE = [
   'fxInrToNpr', 'freight', 'insurance', 'duty', 'vat', 'margin', 'rounding',
-  // Both were being dropped silently: a PATCH returned 200 and changed nothing.
   'advance', 'carriage',
+  // Added with the FY 2083/84 tariff; they were not writable until now.
+  'excise', 'greenTax',
 ];
 
 router.patch('/settings', async (req, res, next) => {
