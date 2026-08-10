@@ -65,10 +65,14 @@ export default function Home() {
             <div className="tile-grid">
               {cats.map((c) => (
                 <Link key={c.id} to={'/parts?category=' + c.id} className="tile">
-                  <span className="tile-fig"><CategoryIcon id={c.id} /></span>
-                  <span className="tile-name">{tCat(c.id)}</span>
-                  <span className="tile-blurb">{tCatBlurb(c.id)}</span>
-                  <span className="tile-count">{c.count} {t('list.count')}</span>
+                  <span className="tile-fig"><CategoryIcon id={c.id} name={c.name} /></span>
+                  <span className="tile-name">{tCat(c)}</span>
+                  {tCatBlurb(c) && <span className="tile-blurb">{tCatBlurb(c)}</span>}
+                  {/* A supplier catalogue does not return counts; showing
+                      "parts" with no number reads like a bug. */}
+                  {c.count != null && (
+                    <span className="tile-count">{c.count} {t('list.count')}</span>
+                  )}
                 </Link>
               ))}
             </div>

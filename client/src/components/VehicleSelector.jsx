@@ -18,6 +18,9 @@ export default function VehicleSelector({ compact = false }) {
   const [models, setModels] = useState([]);
   const [years, setYears] = useState([]);
   const [variants, setVariants] = useState([]);
+  // boodmo filters parts by configuration id, not by a variant name, so the
+  // id has to travel with the vehicle rather than being re-derived later.
+  const [configs, setConfigs] = useState([]);
   const [v, setV] = useState(() => readVehicle() || { brand: '', model: '', year: '', variant: '' });
 
   useEffect(() => { api.brands().then(setBrands).catch(() => {}); }, []);
@@ -32,6 +35,7 @@ export default function VehicleSelector({ compact = false }) {
     api.variants(v.brand, v.model).then((r) => {
       setYears(r.years || []);
       setVariants(r.variants || []);
+      setConfigs(r.configurations || []);
     }).catch(() => {});
   }, [v.brand, v.model]);
 
@@ -39,8 +43,14 @@ export default function VehicleSelector({ compact = false }) {
     const val = e.target.value;
     setV((prev) => {
       const next = { ...prev, [k]: val };
-      if (k === 'brand') { next.model = ''; next.year = ''; next.variant = ''; }
-      if (k === 'model') { next.year = ''; next.variant = ''; }
+      if (k === 'brand') { next.model = ''; next.year = ''; next.variant = ''; next.configurationId = null; }
+      if (k === 'model') { next.year = ''; next.variant = ''; next.configurationId = null; }
+      if (k === 'variant') {
+        // Mock data has no configurations; boodmo does. Absent id just means
+        // the catalogue cannot filter that precisely, which is not an error.
+        const hit = configs.find((c) => c.name === val);
+        next.configurationId = hit ? hit.id : null;
+      }
       return next;
     });
   };

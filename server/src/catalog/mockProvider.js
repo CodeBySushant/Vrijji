@@ -17,7 +17,11 @@ class MockProvider extends CatalogProvider {
   async getVariants(brand, model) {
     const v = VEHICLES.find((x) => x.brand === brand);
     const m = v && v.models.find((x) => x.name === model);
-    return m ? { years: m.years, variants: m.variants } : { years: [], variants: [] };
+    // `configurations` is empty here: the mock dataset has no supplier ids to
+    // filter on, and the selector treats a missing id as "cannot scope".
+    return m
+      ? { years: m.years, variants: m.variants, configurations: [] }
+      : { years: [], variants: [], configurations: [] };
   }
   async getCategories() {
     return CATEGORIES.map((c) => ({
@@ -25,6 +29,8 @@ class MockProvider extends CatalogProvider {
       count: PARTS.filter((p) => p.category === c.id).length,
     }));
   }
+  // configurationId is accepted and ignored: the mock parts carry no fitment,
+  // so honouring it would filter everything out.
   async getParts({ category, brand, sort, limit = 60, offset = 0 } = {}) {
     let rows = PARTS.slice();
     if (category) rows = rows.filter((p) => p.category === category);

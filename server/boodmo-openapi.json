@@ -1,0 +1,2558 @@
+{
+  "openapi": "3.0.0",
+  "info": {
+    "title": "demoapi API endpoints",
+    "description": "API documentation for accessing to boodmo PIM data catalog",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "https://demoapi.boodmo.in"
+    }
+  ],
+  "paths": {
+    "/api/v1/brand-list": {
+      "get": {
+        "tags": [
+          "Brand"
+        ],
+        "summary": "All available brand information list",
+        "description": "Brands used in parts, sorted by name (like on <a href=\"https://boodmo.com/brands/\">https://boodmo.com/brands/</a>). <br/>\n                     \"ID\" field can use for filtering parts by brand",
+        "operationId": "51b54c149841836b81c95852d6459ee8",
+        "responses": {
+          "200": {
+            "description": "Brand list sorted by name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BrandListItem"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/category-tree": {
+      "get": {
+        "tags": [
+          "Category"
+        ],
+        "summary": "Full categories tree",
+        "description": "Full categories tree with subcategories which uses for parts in catalog. <br/>\n         Can represent <a href=\"https://boodmo.com/catalog/\">https://boodmo.com/catalog/</a> page or be filter category tree on any catalog page like <a href=\"https://boodmo.com/catalog/3701-clutch/\">https://boodmo.com/catalog/3701-clutch/</a>.",
+        "operationId": "374ca519a594e482f90f034e497b336c",
+        "responses": {
+          "200": {
+            "description": "Category information",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CategoryTreeItem"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/offers/{partId}": {
+      "get": {
+        "tags": [
+          "Offers"
+        ],
+        "summary": "Get part offers",
+        "description": "Get offers for a specific part by ID and PIN code. <br/>\n                     Returns a list of available offers with delivery and pricing information.",
+        "operationId": "55ca6b84b5d8839446572490bbc18b2f",
+        "parameters": [
+          {
+            "name": "partId",
+            "in": "path",
+            "description": "Part ID",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "pin",
+            "in": "query",
+            "description": "PIN code",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of offers for the specified part",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PartOfferData"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          }
+        }
+      }
+    },
+    "/api/v1/part-info/{partId}": {
+      "get": {
+        "tags": [
+          "Part"
+        ],
+        "summary": "Full information about part",
+        "description": "Full information about one part with all attributes, specifications and other blocks. <br/>\n                      Can represent main info abount <a href=\"https://boodmo.com/catalog/part-pedal_clu-39686650/\">any part</a> page on site.",
+        "operationId": "4fd172e0fca19a15cc8eceae1c3ae820",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PartIdFilterPartId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Part information",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartInfo"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/ResponseNotFound"
+          }
+        }
+      }
+    },
+    "/api/v1/part-compatibilities/{partId}": {
+      "get": {
+        "tags": [
+          "Part"
+        ],
+        "summary": "Information about part compatibilities",
+        "description": "List of vehicles compatibilities where this part can be used. <br/>\n                      Can represent compatibilities block with pagination support of <a href=\"https://boodmo.com/catalog/part-pedal_clu-39686650/\">any part</a> page on site.",
+        "operationId": "674598f6339841a008bd46d86b455457",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PartIdFilterPartId"
+          },
+          {
+            "$ref": "#/components/parameters/PageFilterNumber"
+          },
+          {
+            "$ref": "#/components/parameters/PageFilterLimit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Part compatibilities",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ApplicabilityListItem"
+                      }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "example": "4123"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          }
+        }
+      }
+    },
+    "/api/v1/part-replacements/{partId}": {
+      "get": {
+        "tags": [
+          "Part"
+        ],
+        "summary": "Information about part replacements",
+        "description": "List of parts which can be used as replacement for this part. <br/>\n                      Support additional filters by brand, class, origin and isRelated flag. <br/>\n                      Can represent replacements block with pagination support of <a href=\"https://boodmo.com/catalog/part-pedal_clu-39686650/\">any part</a> page on site.",
+        "operationId": "988c1b3c76d46c9290f239f8d175f125",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PartIdFilterPartId"
+          },
+          {
+            "$ref": "#/components/parameters/PageFilterNumber"
+          },
+          {
+            "$ref": "#/components/parameters/PageFilterLimit"
+          },
+          {
+            "$ref": "#/components/parameters/PartReplacementsFilterIsRelated"
+          },
+          {
+            "$ref": "#/components/parameters/PartReplacementsFilterBrandId"
+          },
+          {
+            "$ref": "#/components/parameters/PartReplacementsFilterClassId"
+          },
+          {
+            "$ref": "#/components/parameters/PartReplacementsFilterOrigin"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Part compatibilities",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ReplacementListItem"
+                      }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "example": "4123"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          }
+        }
+      }
+    },
+    "/api/v1/part-collection": {
+      "get": {
+        "tags": [
+          "Part"
+        ],
+        "summary": "Information about parts",
+        "description": "List of parts.<br/>\n                      Support additional filters by category, maker, line, model, configuration, year, brand origin, brands, classes, mrp, number. <br/>\n                      Support sorting by mrp (parts without mrp always at the end), name, number. <br/>\n                      Response also contains facet filters by brand origin, class, brand, mrp. Values of facets based on existing parts in result.<br/>\n                      Can represent <a href=\"https://boodmo.com/catalog/4033-time_belt/\">catalog by category</a> or <a href=\"https://boodmo.com/brands/6300-elegant/\">catalog by brand</a> with pagination support.<br/><br/>\n                      <b>Requires the use of at least one filter.<b>",
+        "operationId": "74739bc033ed8911d3b9e985c6225d00",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PageFilterNumber"
+          },
+          {
+            "$ref": "#/components/parameters/PageFilterLimit"
+          },
+          {
+            "$ref": "#/components/parameters/PartCollectionSortFilterSort"
+          },
+          {
+            "$ref": "#/components/parameters/PartCollectionFilterCategoryId"
+          },
+          {
+            "$ref": "#/components/parameters/PartCollectionFilterAddUniversalApplicability"
+          },
+          {
+            "$ref": "#/components/parameters/PartCollectionFilterMakerId"
+          },
+          {
+            "$ref": "#/components/parameters/PartCollectionFilterLineId"
+          },
+          {
+            "$ref": "#/components/parameters/PartCollectionFilterModelId"
+          },
+          {
+            "$ref": "#/components/parameters/PartCollectionFilterConfigurationId"
+          },
+          {
+            "$ref": "#/components/parameters/PartCollectionFilterYear"
+          },
+          {
+            "$ref": "#/components/parameters/PartCollectionFilterOrigin"
+          },
+          {
+            "$ref": "#/components/parameters/PartCollectionFilterBrandIds"
+          },
+          {
+            "$ref": "#/components/parameters/PartCollectionFilterClassIds"
+          },
+          {
+            "$ref": "#/components/parameters/PartCollectionFilterMrpFrom"
+          },
+          {
+            "$ref": "#/components/parameters/PartCollectionFilterMrpTo"
+          },
+          {
+            "$ref": "#/components/parameters/PartCollectionFilterNumber"
+          },
+          {
+            "$ref": "#/components/parameters/PartCollectionFilterExactNumber"
+          },
+          {
+            "$ref": "#/components/parameters/PartCollectionFilterFuzzyNumber"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of parts with facet filters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PartListItem"
+                      }
+                    },
+                    "facets": {
+                      "type": "array",
+                      "items": {
+                        "properties": {
+                          "origin": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "example": "oem"
+                            }
+                          },
+                          "mrp": {
+                            "$ref": "#/components/schemas/MrpFacet"
+                          },
+                          "brand": {
+                            "type": "array",
+                            "items": {
+                              "$ref": "#/components/schemas/BrandFacetItem"
+                            }
+                          },
+                          "class": {
+                            "type": "array",
+                            "items": {
+                              "$ref": "#/components/schemas/ClassFacetItem"
+                            }
+                          }
+                        },
+                        "type": "object"
+                      }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "example": "4123"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          }
+        }
+      }
+    },
+    "/api/v1/recognizer/numberplate": {
+      "post": {
+        "tags": [
+          "Recognizer"
+        ],
+        "summary": "Recognize number plate from image",
+        "description": "Recognize vehicle number plate from an uploaded image. <br/>\n                      Return recognized number plate value. <br/>\n                      Allowed formats: JPG, PNG, WEBP. Max file size: 5MB.",
+        "operationId": "a5d5a27b469d9fc25424da3bb12ec3dd",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "description": "Image file (jpg, png, webp). Max 5MB.",
+                    "type": "string",
+                    "format": "binary"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Recognized number plate",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "result": {
+                      "type": "string",
+                      "example": "MH12AB1234"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          }
+        }
+      }
+    },
+    "/api/v1/recognizer/part": {
+      "post": {
+        "tags": [
+          "Recognizer"
+        ],
+        "summary": "Recognize part from image",
+        "description": "Recognize a part from an uploaded image. <br/>\n                      Returns recognized part classification. <br/>\n                      Allowed formats: JPG, PNG, WEBP. Max file size: 5MB.",
+        "operationId": "1dce90fb65216d99f8a1f80564e14e08",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "description": "Image file (jpg, png, webp). Max 5MB.",
+                    "type": "string",
+                    "format": "binary"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Recognized part",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "result": {
+                      "type": "string",
+                      "example": "brake pad"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          }
+        }
+      }
+    },
+    "/api/v1/search-vehicle/{numberPlate}": {
+      "get": {
+        "tags": [
+          "Search"
+        ],
+        "summary": "Vehicle information about number plate",
+        "description": "Information about vehicle by number plate. <br/>\n                      Information could be partial or empty.<br/>\n                      Result contain url to <b>smartsearch</b> and could be used to continue collect data about vehicle.<br/>\n                      Can represent <a href=\"https://boodmo.com/\">Search by number plate</a> block on site.",
+        "operationId": "6d5bc597423a093fb9039d57fd01d5a7",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/NumberPlateFilter"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Search result by number plate",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchData"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "404": {
+            "description": "Search result if number plate NOT FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchData"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/number-plate/{numberPlate}": {
+      "get": {
+        "tags": [
+          "Search"
+        ],
+        "summary": "Raw information about number plate",
+        "description": "Information about vehicle by number plate. <br/>\n                      Information could be partial or empty.<br/>\n                      Result contain url to <b>smartsearch</b> and could be used to continue collect data about vehicle.<br/>\n                      Can represent <a href=\"https://boodmo.com/\">Search by number plate</a> block on site.",
+        "operationId": "dd6c86ccfd38eb25117a9f8fddd3c852",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/NumberPlateFilter"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Raw result by number plate",
+            "content": {
+              "application/json": {
+                "schema": []
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "404": {
+            "description": "Not found result by number plate",
+            "content": {
+              "application/json": {
+                "schema": []
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/smartsearch/": {
+      "get": {
+        "tags": [
+          "Search"
+        ],
+        "summary": "AI detect exact category & vehicle (configuration) by user natural language query",
+        "description": "Main purpose: find category & vehicle IDs for next using in search parts (API part collection with filters by vehicle compatibility & category). <br/>\n        If query recognized only partially data, then API result will suggest and act like quiz (add more params to URI for exact search clarifications in next requests).",
+        "operationId": "b63522fcfb23eb2033958ea21ae142f6",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/SearchTerm"
+          },
+          {
+            "$ref": "#/components/parameters/brand"
+          },
+          {
+            "$ref": "#/components/parameters/brandTerm"
+          },
+          {
+            "$ref": "#/components/parameters/line"
+          },
+          {
+            "$ref": "#/components/parameters/lineTerm"
+          },
+          {
+            "$ref": "#/components/parameters/year"
+          },
+          {
+            "$ref": "#/components/parameters/vehicle"
+          },
+          {
+            "$ref": "#/components/parameters/modTerm"
+          },
+          {
+            "$ref": "#/components/parameters/category"
+          },
+          {
+            "$ref": "#/components/parameters/categoryTerm"
+          },
+          {
+            "$ref": "#/components/parameters/sessionId"
+          },
+          {
+            "$ref": "#/components/parameters/languageCode"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "\"query\" key contain exact IDs of found entities (like \"category\" & \"vehicle\" & optionally AM part brand). \"result\" key always contain \"filters\" data items (recognized entities from query) and contain ony of two keys: \"question\" (suggestions for user to clarify search query) or \"answer\" (when already found vehicle & category).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": [],
+                  "type": "object"
+                },
+                "example": {
+                  "query": {
+                    "term": "hella ac compressor oil parts for bmw 3 series 320i n46",
+                    "category": 4990,
+                    "categoryTerm": "ac compressor oil",
+                    "vehicle": 3022,
+                    "brand": 56,
+                    "brandTerm": "bmw",
+                    "modTerm": "320i",
+                    "year": 2011,
+                    "line": 11172,
+                    "lineTerm": "3 series",
+                    "sessionId": "a994412a-94b3-40fd-9a07-8db2df7679a0",
+                    "languageCode": "en"
+                  },
+                  "result": {
+                    "filters": [
+                      {
+                        "type": "category",
+                        "name": "AC Compressor Oil",
+                        "image": "/media/cache/catalog_image/images/categories/b0c7133.jpg",
+                        "action": {
+                          "clear": "//test.boodmo.in/api/v1/smartsearch/?brand=56&brandTerm=bmw&category=-1&languageCode=en&line=11172&lineTerm=3+series&modTerm=320i&sessionId=a994412a-94b3-40fd-9a07-8db2df7679a0&term=ac+compressor+oil+parts+for+bmw+3+series+320i+n46&vehicle=3022&year=2011"
+                        }
+                      },
+                      {
+                        "type": "vehicle",
+                        "name": "BMW 3 SERIES (E90/E91/E92/E93) 330i (LCI)/3.0L/Petrol 2009 - 2011",
+                        "image": "/media/cache/catalog_image/images/model/860b15f.png",
+                        "action": {
+                          "clear": "//test.boodmo.in/api/v1/smartsearch/?brand=56&brandTerm=bmw&category=4990&categoryTerm=ac+compressor+oil&languageCode=en&line=11172&lineTerm=3+series&modTerm=320i&sessionId=a994412a-94b3-40fd-9a07-8db2df7679a0&term=ac+compressor+oil+parts+for+bmw+3+series+320i+n46&vehicle=-1&year=2011"
+                        }
+                      }
+                    ],
+                    "answer": "/catalog/4990-ac_compressor_oil/3022-bmw_3_series-330i_lci/?filter[brand]=1166",
+                    "answerCategoryId": 4990,
+                    "answerVehicleId": 3022,
+                    "answerPartBrandId": 1166
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/vehicle-tree/maker": {
+      "get": {
+        "tags": [
+          "Vehicle"
+        ],
+        "summary": "Information about vehicle makers",
+        "description": "List of makers.<br/>\n                      Support additional filters by maker, line, model, configuration. <br/>\n                      Sorted by featured (at the top of list) and maker name. <br/>\n                      Can represent <a href=\"https://boodmo.com/\">Search by Vehicle</a> block\n                      or <a href=\"https://boodmo.com/vehicles/\">Search Parts by VEHICLE MAKERS</a> page \n                      or <a href=\"https://boodmo.com/catalog/3403-maintenance_service_parts/\">Choose car maker</a> filter on the site.<br/>",
+        "operationId": "d59c101ef1a1142c4067059220811d2b",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/VehicleTreeFilterMakerId"
+          },
+          {
+            "$ref": "#/components/parameters/VehicleTreeFilterLineId"
+          },
+          {
+            "$ref": "#/components/parameters/VehicleTreeFilterModelId"
+          },
+          {
+            "$ref": "#/components/parameters/VehicleTreeFilterConfigurationId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Maker list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MakerTreeItem"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          }
+        }
+      }
+    },
+    "/api/v1/vehicle-tree/line": {
+      "get": {
+        "tags": [
+          "Vehicle"
+        ],
+        "summary": "Information about vehicle lines",
+        "description": "List of lines.<br/>\n                      Support additional filters by maker, line, model, configuration. <br/>\n                      Sorted by maker name and line name. <br/>\n                      Can represent <a href=\"https://boodmo.com/\">Search by Vehicle</a> block\n                      or <a href=\"https://boodmo.com/vehicles/tata-429/\">Choose Your Model</a> page \n                      or <a href=\"https://boodmo.com/catalog/3403-maintenance_service_parts/m429-tata/\">Choose Model Line</a> filter\n                      and <a href=\"https://boodmo.com/catalog/3403-maintenance_service_parts/m11382-tata-bolt/\">Choose Year</a> filter on the site.<br/>",
+        "operationId": "e49997f63573d89c5a16ba49be70a0f8",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/VehicleTreeFilterMakerId"
+          },
+          {
+            "$ref": "#/components/parameters/VehicleTreeFilterLineId"
+          },
+          {
+            "$ref": "#/components/parameters/VehicleTreeFilterModelId"
+          },
+          {
+            "$ref": "#/components/parameters/VehicleTreeFilterConfigurationId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Line list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LineTreeItem"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          }
+        }
+      }
+    },
+    "/api/v1/vehicle-tree/model": {
+      "get": {
+        "tags": [
+          "Vehicle"
+        ],
+        "summary": "Information about vehicle models",
+        "description": "List of models.<br/>\n                      Support additional filters by maker, line, model, configuration. <br/>\n                      Sorted by maker name, line name and model name. <br/>\n                      Can represent <a href=\"https://boodmo.com/vehicles/tata-429/indigo-11376/\">Model</a> page on the site.<br/>",
+        "operationId": "e22a5badec1a561cd39935de9d3a8a14",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/VehicleTreeFilterMakerId"
+          },
+          {
+            "$ref": "#/components/parameters/VehicleTreeFilterLineId"
+          },
+          {
+            "$ref": "#/components/parameters/VehicleTreeFilterModelId"
+          },
+          {
+            "$ref": "#/components/parameters/VehicleTreeFilterConfigurationId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Model list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ModeTreeItem"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          }
+        }
+      }
+    },
+    "/api/v1/vehicle-tree/configuration": {
+      "get": {
+        "tags": [
+          "Vehicle"
+        ],
+        "summary": "Information about vehicle configurations",
+        "description": "List of configurations.<br/>\n                      Support additional filters by maker, line, model, configuration, year. <br/>\n                      Sorted by maker name, line name, model name and configuration name. <br/>\n                      Can represent <a href=\"https://boodmo.com/\">Search by Vehicle</a> block\n                      or <a href=\"https://boodmo.com/vehicles/tata-429/indigo-11376/\">Model</a> page \n                      or <a href=\"https://boodmo.com/catalog/3403-maintenance_service_parts/m11373-tata-207/?year=1996\">Choose Modification</a> filter on the site.<br/><br/>\n                      <b>yearEnd</b> or <b>dateEnd</b> equal to <b>null</b> means configuration still on production.",
+        "operationId": "e2d8ffa45a07b9fa1f5aa9cc23dd663e",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/VehicleTreeFilterMakerId"
+          },
+          {
+            "$ref": "#/components/parameters/VehicleTreeFilterLineId"
+          },
+          {
+            "$ref": "#/components/parameters/VehicleTreeFilterModelId"
+          },
+          {
+            "$ref": "#/components/parameters/VehicleTreeFilterConfigurationId"
+          },
+          {
+            "$ref": "#/components/parameters/VehicleTreeFilterYear"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Configuration list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConfigurationTreeItem"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ApplicabilityListItem": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "example": 50681
+          },
+          "maker": {
+            "type": "string",
+            "example": "HYUNDAI"
+          },
+          "line": {
+            "type": "string",
+            "example": "ACCENT"
+          },
+          "model": {
+            "type": "string",
+            "example": "ACCENT/ VIVA"
+          },
+          "configuration": {
+            "type": "string",
+            "example": "1.6L"
+          },
+          "dateStart": {
+            "type": "string",
+            "example": "2001-01-01"
+          },
+          "dateEnd": {
+            "type": "string",
+            "example": "2008-02-01",
+            "nullable": true
+          },
+          "power": {
+            "type": "string",
+            "example": "150",
+            "nullable": true
+          },
+          "litres": {
+            "type": "string",
+            "example": "1.8",
+            "nullable": true
+          },
+          "bodyType": {
+            "type": "string",
+            "example": "Saloon",
+            "nullable": true
+          },
+          "fuelType": {
+            "type": "string",
+            "example": "Petrol",
+            "nullable": true
+          },
+          "engineType": {
+            "type": "string",
+            "example": "AVJ",
+            "nullable": true
+          }
+        },
+        "type": "object"
+      },
+      "BrandListItem": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "example": 6399
+          },
+          "name": {
+            "type": "string",
+            "example": "3M"
+          },
+          "qty": {
+            "type": "integer",
+            "example": "2"
+          },
+          "image": {
+            "description": "Size 170x90",
+            "type": "string",
+            "example": "/images/brand/d9901aa.webp",
+            "nullable": true
+          }
+        },
+        "type": "object"
+      },
+      "CategoryTreeItem": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "example": 3403
+          },
+          "name": {
+            "type": "string",
+            "example": "Maintenance Service Parts"
+          },
+          "image": {
+            "type": "string",
+            "example": "/media/images/categories/ebba234.svg",
+            "nullable": true
+          },
+          "childs": {
+            "type": "array",
+            "items": {
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "example": 4032
+                },
+                "name": {
+                  "type": "string",
+                  "example": "Belt"
+                },
+                "image": {
+                  "type": "string",
+                  "example": "/images/categories/ddbeb81.jpg",
+                  "nullable": true
+                },
+                "childs": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  },
+                  "example": "null"
+                }
+              },
+              "type": "object"
+            },
+            "nullable": true
+          }
+        },
+        "type": "object"
+      },
+      "PartOfferData": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "12345"
+          },
+          "qty": {
+            "type": "integer",
+            "example": "10"
+          },
+          "price": {
+            "type": "number",
+            "format": "float",
+            "example": "1500.00"
+          },
+          "mrp": {
+            "type": "number",
+            "format": "float",
+            "example": "1500.00"
+          },
+          "deliveryPrice": {
+            "type": "number",
+            "format": "float",
+            "example": "150.00"
+          },
+          "deliveryLogisticDays": {
+            "type": "integer",
+            "example": "3"
+          },
+          "deliveryDispatchDays": {
+            "type": "integer",
+            "example": "1"
+          },
+          "sellerName": {
+            "type": "string",
+            "example": "Seller Name"
+          }
+        },
+        "type": "object"
+      },
+      "PartBrandInfo": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "example": 362
+          },
+          "name": {
+            "type": "string",
+            "example": "BOSCH"
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "oem",
+              "aftermarket"
+            ],
+            "example": "aftermarket"
+          },
+          "image": {
+            "type": "string",
+            "example": "/images/brand/2880567.webp",
+            "nullable": true
+          },
+          "imageBig": {
+            "type": "string",
+            "example": "/images/brand/669cf6a.webp",
+            "nullable": true
+          },
+          "manufacturer": {
+            "type": "string",
+            "example": "Bosch Limited",
+            "nullable": true
+          },
+          "manufacturerAddress": {
+            "type": "string",
+            "example": "Hosur Road, Adugodi, Bengaluru-560030, India Ph:- +918067521111",
+            "nullable": true
+          }
+        },
+        "type": "object"
+      },
+      "PartClassInfo": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "example": 10
+          },
+          "name": {
+            "type": "string",
+            "example": "Oil Filter"
+          },
+          "image": {
+            "type": "string",
+            "example": "/images/family/a9f2214.webp",
+            "nullable": true
+          },
+          "groupName": {
+            "type": "string",
+            "example": "Filters"
+          },
+          "isUniversal": {
+            "type": "boolean",
+            "example": "false"
+          }
+        },
+        "type": "object"
+      },
+      "PartImageInfo": {
+        "properties": {
+          "big": {
+            "description": "Size 1920x1920",
+            "type": "string",
+            "example": "/cache/part_zoom_horizontal/images/parts/719cb5b3b226e39e9a05d525b891bd9f.webp"
+          },
+          "medium": {
+            "description": "Size 482x375",
+            "type": "string",
+            "example": "/cache/catalog_part/images/parts/719cb5b3b226e39e9a05d525b891bd9f.webp"
+          },
+          "small": {
+            "description": "Size 120x92",
+            "type": "string",
+            "example": "/cache/small_part/images/parts/719cb5b3b226e39e9a05d525b891bd9f.webp"
+          }
+        },
+        "type": "object"
+      },
+      "PartInfo": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "example": 316658
+          },
+          "name": {
+            "type": "string",
+            "example": "SET OIL-FILTER ELEMENT"
+          },
+          "number": {
+            "type": "string",
+            "example": "F02...7094"
+          },
+          "numberPublic": {
+            "type": "string",
+            "example": "F02...7094"
+          },
+          "altNumbers": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "example": "F0264...94HET"
+            },
+            "nullable": true
+          },
+          "mrp": {
+            "type": "integer",
+            "example": 1170,
+            "nullable": true
+          },
+          "inMasterPriceList": {
+            "type": "boolean",
+            "example": "true"
+          },
+          "lastMRPUpdated": {
+            "type": "integer",
+            "example": "1724409839",
+            "nullable": true
+          },
+          "hsn": {
+            "type": "string",
+            "example": "84212300",
+            "nullable": true
+          },
+          "gst": {
+            "type": "integer",
+            "example": "18",
+            "nullable": true
+          },
+          "packQty": {
+            "type": "integer",
+            "example": "1"
+          },
+          "description": {
+            "type": "string",
+            "example": "Oil Filter for BMW 5 (F10), 5 GT (F07), 7 (F02), X6 (E71) - F026407094 - BOSCH",
+            "nullable": true
+          },
+          "descriptionPublic": {
+            "type": "string",
+            "example": "Oil Filter for BMW 5 (F10), 5 GT (F07), 7 (F02), X6 (E71) - F026407094 - BOSCH",
+            "nullable": true
+          },
+          "shortDescription": {
+            "type": "string",
+            "example": "short description",
+            "nullable": true
+          },
+          "longDescription": {
+            "type": "string",
+            "example": "long description",
+            "nullable": true
+          },
+          "externalId": {
+            "type": "integer",
+            "example": "779957",
+            "nullable": true
+          },
+          "ownPhoto": {
+            "type": "boolean",
+            "example": "true"
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartImageInfo"
+            },
+            "nullable": true
+          },
+          "imagesWhiteLabel": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartImageInfo"
+            },
+            "nullable": true
+          },
+          "attributes": {
+            "properties": {
+              "EAN": {
+                "type": "string",
+                "example": "40 47024 74395 3"
+              }
+            },
+            "type": "object",
+            "nullable": true
+          },
+          "brand": {
+            "$ref": "#/components/schemas/PartBrandInfo"
+          },
+          "class": {
+            "$ref": "#/components/schemas/PartClassInfo"
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "example": "3327"
+                },
+                "name": {
+                  "type": "string",
+                  "example": "Air Filter"
+                }
+              },
+              "type": "object"
+            },
+            "nullable": true
+          }
+        },
+        "type": "object"
+      },
+      "BrandFacetItem": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "example": 19
+          },
+          "name": {
+            "type": "string",
+            "example": "ABE"
+          },
+          "qty": {
+            "type": "integer",
+            "example": "2"
+          }
+        },
+        "type": "object"
+      },
+      "ClassFacetItem": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "example": 3787
+          },
+          "name": {
+            "type": "string",
+            "example": "Accessory"
+          },
+          "qty": {
+            "type": "integer",
+            "example": "4"
+          }
+        },
+        "type": "object"
+      },
+      "MrpFacet": {
+        "properties": {
+          "min": {
+            "type": "integer",
+            "example": 1,
+            "nullable": true
+          },
+          "max": {
+            "type": "integer",
+            "example": 254568,
+            "nullable": true
+          }
+        },
+        "type": "object"
+      },
+      "OriginFacet": [],
+      "PartListItem": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "example": 6064030
+          },
+          "name": {
+            "type": "string",
+            "example": "Wiper Blade 18"
+          },
+          "number": {
+            "type": "string",
+            "example": "12...09"
+          },
+          "numberPublic": {
+            "type": "string",
+            "example": "12...09"
+          },
+          "mrp": {
+            "type": "integer",
+            "example": "189",
+            "nullable": true
+          },
+          "inMasterPriceList": {
+            "type": "boolean",
+            "example": "true"
+          },
+          "lastMRPUpdated": {
+            "type": "integer",
+            "example": "1724409839",
+            "nullable": true
+          },
+          "description": {
+            "type": "string",
+            "example": "Oil Filter for BMW 5 (F10), 5 GT (F07), 7 (F02), X6 (E71) - F026407094 - BOSCH",
+            "nullable": true
+          },
+          "descriptionPublic": {
+            "type": "string",
+            "example": "Oil Filter for BMW 5 (F10), 5 GT (F07), 7 (F02), X6 (E71) - F026407094 - BOSCH",
+            "nullable": true
+          },
+          "image": {
+            "description": "Size 482x375",
+            "type": "string",
+            "example": "/cache/catalog_part/images/parts/719cb5b3b226e39e9a05d525b891bd9f.webp",
+            "nullable": true
+          },
+          "imageWhiteLabel": {
+            "description": "Size 482x375",
+            "type": "string",
+            "example": "/cache/catalog_part/images/parts/719cb5b3b226e39e9a05d525b891bd9f.webp",
+            "nullable": true
+          },
+          "hsn": {
+            "type": "string",
+            "example": "84212300",
+            "nullable": true
+          },
+          "gst": {
+            "type": "integer",
+            "example": "18",
+            "nullable": true
+          },
+          "brand": {
+            "properties": {
+              "id": {
+                "type": "integer",
+                "example": "1924"
+              },
+              "name": {
+                "type": "string",
+                "example": "CHEVROLET"
+              },
+              "origin": {
+                "type": "string",
+                "enum": [
+                  "oem",
+                  "aftermarket"
+                ],
+                "example": "oem"
+              },
+              "image": {
+                "type": "string",
+                "example": "/images/brand/2880567.webp",
+                "nullable": true
+              }
+            },
+            "type": "object"
+          },
+          "class": {
+            "properties": {
+              "id": {
+                "type": "integer",
+                "example": "257"
+              },
+              "name": {
+                "type": "string",
+                "example": "Wiper Blade"
+              },
+              "image": {
+                "type": "string",
+                "example": "/images/family/9a53141.webp",
+                "nullable": true
+              },
+              "groupName": {
+                "type": "string",
+                "example": "Filters"
+              },
+              "isUniversal": {
+                "type": "boolean",
+                "example": "false"
+              }
+            },
+            "type": "object"
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "example": "3327"
+                },
+                "name": {
+                  "type": "string",
+                  "example": "Air Filter"
+                }
+              },
+              "type": "object"
+            },
+            "nullable": true
+          }
+        },
+        "type": "object"
+      },
+      "ReplacementListItem": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "example": 6064030
+          },
+          "name": {
+            "type": "string",
+            "example": "Wiper Blade 18"
+          },
+          "number": {
+            "type": "string",
+            "example": "12...09"
+          },
+          "mrp": {
+            "type": "integer",
+            "example": "18900",
+            "nullable": true
+          },
+          "inMasterPriceList": {
+            "type": "boolean",
+            "example": "true"
+          },
+          "lastMRPUpdated": {
+            "type": "integer",
+            "example": "1724409839",
+            "nullable": true
+          },
+          "image": {
+            "type": "string",
+            "example": "/cache/catalog_part/images/parts/719cb5b3b226e39e9a05d525b891bd9f.webp",
+            "nullable": true
+          },
+          "imageWhiteLabel": {
+            "type": "string",
+            "example": "/cache/catalog_part/images/parts/719cb5b3b226e39e9a05d525b891bd9f.webp",
+            "nullable": true
+          },
+          "hsn": {
+            "type": "string",
+            "example": "84212300",
+            "nullable": true
+          },
+          "gst": {
+            "type": "integer",
+            "example": "18",
+            "nullable": true
+          },
+          "isRelated": {
+            "type": "boolean",
+            "example": false
+          },
+          "brand": {
+            "properties": {
+              "id": {
+                "type": "integer",
+                "example": "1924"
+              },
+              "name": {
+                "type": "string",
+                "example": "CHEVROLET"
+              },
+              "origin": {
+                "type": "string",
+                "enum": [
+                  "oem",
+                  "aftermarket"
+                ],
+                "example": "oem"
+              },
+              "image": {
+                "type": "string",
+                "example": "/images/brand/2880567.webp",
+                "nullable": true
+              }
+            },
+            "type": "object"
+          },
+          "class": {
+            "properties": {
+              "id": {
+                "type": "integer",
+                "example": "257"
+              },
+              "name": {
+                "type": "string",
+                "example": "Wiper Blade"
+              },
+              "image": {
+                "type": "string",
+                "example": "/images/family/9a53141.webp",
+                "nullable": true
+              }
+            },
+            "type": "object"
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "example": "3327"
+                },
+                "name": {
+                  "type": "string",
+                  "example": "Air Filter"
+                }
+              },
+              "type": "object"
+            },
+            "nullable": true
+          }
+        },
+        "type": "object"
+      },
+      "SearchData": {
+        "properties": {
+          "makerId": {
+            "type": "integer",
+            "example": "203",
+            "nullable": true
+          },
+          "makerName": {
+            "type": "string",
+            "example": "HONDA",
+            "nullable": true
+          },
+          "lineId": {
+            "type": "integer",
+            "example": "11236",
+            "nullable": true
+          },
+          "lineName": {
+            "type": "string",
+            "example": "CITY",
+            "nullable": true
+          },
+          "configurationId": {
+            "type": "integer",
+            "example": "73767",
+            "nullable": true
+          },
+          "configurationName": {
+            "type": "string",
+            "example": "(GM) 5TH GEN E 2009 - 2011",
+            "nullable": true
+          },
+          "year": {
+            "type": "integer",
+            "example": "2011",
+            "nullable": true
+          },
+          "term": {
+            "type": "string",
+            "example": "Oil Filter"
+          },
+          "sessionId": {
+            "type": "string",
+            "example": "c8f87b70-f1f5-4478-ba99-ff4183f1888c",
+            "nullable": true
+          },
+          "engineLitres": {
+            "type": "string",
+            "example": "1.2",
+            "nullable": true
+          },
+          "engineFuel": {
+            "type": "string",
+            "example": "Petrol",
+            "nullable": true
+          },
+          "chasiNo": {
+            "type": "string",
+            "example": "26726",
+            "nullable": true
+          },
+          "searchUrl": {
+            "type": "string",
+            "example": "https://koovers.boodmo.com/api/v1/smartsearch/?term=honda+city+1.3+exi+petrol+2009&sessionId=9942675c-fe04-439c-81c6-6a224153b605&brand=203&line=11236&year=2009&engineLitres=1.5&engineFuel=Petrol",
+            "nullable": true
+          }
+        },
+        "type": "object"
+      },
+      "ConfigurationTreeItem": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "example": 1457
+          },
+          "name": {
+            "type": "string",
+            "example": "1.8L TFSI"
+          },
+          "yearStart": {
+            "type": "integer",
+            "example": "2006"
+          },
+          "yearEnd": {
+            "type": "integer",
+            "example": "2012",
+            "nullable": true
+          },
+          "dateStart": {
+            "type": "string",
+            "example": "2000-11-01"
+          },
+          "dateEnd": {
+            "type": "string",
+            "example": "2002-07-01",
+            "nullable": true
+          },
+          "power": {
+            "type": "string",
+            "example": "150",
+            "nullable": true
+          },
+          "litres": {
+            "type": "string",
+            "example": "1.8",
+            "nullable": true
+          },
+          "bodyType": {
+            "type": "string",
+            "example": "Saloon",
+            "nullable": true
+          },
+          "fuelType": {
+            "type": "string",
+            "example": "Petrol",
+            "nullable": true
+          },
+          "engineType": {
+            "type": "string",
+            "example": "AVJ",
+            "nullable": true
+          },
+          "emissionNorms": {
+            "type": "string",
+            "example": "EURO 4",
+            "nullable": true
+          },
+          "oemUrl": {
+            "type": "string",
+            "example": "https://bmw.eu/catalog/1",
+            "nullable": true
+          },
+          "parent": {
+            "properties": {
+              "maker": {
+                "properties": {
+                  "id": {
+                    "type": "integer",
+                    "example": "91"
+                  },
+                  "name": {
+                    "type": "string",
+                    "example": "CHEVROLET"
+                  },
+                  "featured": {
+                    "type": "boolean",
+                    "example": "true"
+                  },
+                  "oemBrandUrl": {
+                    "type": "string",
+                    "example": "https://bmw.eu/catalog",
+                    "nullable": true
+                  }
+                },
+                "type": "object"
+              },
+              "line": {
+                "properties": {
+                  "id": {
+                    "type": "integer",
+                    "example": "11188"
+                  },
+                  "name": {
+                    "type": "string",
+                    "example": "AVEO"
+                  },
+                  "image": {
+                    "description": "Size 286x143",
+                    "type": "string",
+                    "example": "/images/model/3f008cb.webp",
+                    "nullable": true
+                  }
+                },
+                "type": "object"
+              },
+              "model": {
+                "properties": {
+                  "id": {
+                    "type": "integer",
+                    "example": "1635"
+                  },
+                  "name": {
+                    "type": "string",
+                    "example": "AVEO U-VA"
+                  },
+                  "image": {
+                    "type": "string",
+                    "example": "/images/model/aveouva_56418addc5718.webp",
+                    "nullable": true
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "LineTreeItem": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "example": 11188
+          },
+          "name": {
+            "type": "string",
+            "example": "AVEO"
+          },
+          "image": {
+            "description": "Size 286x143",
+            "type": "string",
+            "example": "/images/model/3f008cb.webp",
+            "nullable": true
+          },
+          "yearStart": {
+            "type": "integer",
+            "example": "2003"
+          },
+          "yearEnd": {
+            "type": "integer",
+            "example": "2017"
+          },
+          "parent": {
+            "properties": {
+              "maker": {
+                "properties": {
+                  "id": {
+                    "type": "integer",
+                    "example": "91"
+                  },
+                  "name": {
+                    "type": "string",
+                    "example": "CHEVROLET"
+                  },
+                  "featured": {
+                    "type": "boolean",
+                    "example": "true"
+                  },
+                  "oemBrandUrl": {
+                    "type": "string",
+                    "example": "https://bmw.eu/catalog",
+                    "nullable": true
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "MakerTreeItem": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "example": 91
+          },
+          "name": {
+            "type": "string",
+            "example": "CHEVROLET"
+          },
+          "featured": {
+            "type": "boolean",
+            "example": "true"
+          },
+          "yearStart": {
+            "type": "integer",
+            "example": "2003"
+          },
+          "yearEnd": {
+            "type": "integer",
+            "example": "2017"
+          },
+          "oemBrandUrl": {
+            "type": "string",
+            "example": "https://bmw.eu/catalog",
+            "nullable": true
+          }
+        },
+        "type": "object"
+      },
+      "ModeTreeItem": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "example": 1635
+          },
+          "name": {
+            "type": "string",
+            "example": "AVEO U-VA"
+          },
+          "image": {
+            "description": "Size 286x143",
+            "type": "string",
+            "example": "/images/model/aveouva_56418addc5718.webp",
+            "nullable": true
+          },
+          "yearStart": {
+            "type": "integer",
+            "example": "2006"
+          },
+          "yearEnd": {
+            "type": "integer",
+            "example": "2012"
+          },
+          "parent": {
+            "properties": {
+              "maker": {
+                "properties": {
+                  "id": {
+                    "type": "integer",
+                    "example": "91"
+                  },
+                  "name": {
+                    "type": "string",
+                    "example": "CHEVROLET"
+                  },
+                  "featured": {
+                    "type": "boolean",
+                    "example": "true"
+                  },
+                  "oemBrandUrl": {
+                    "type": "string",
+                    "example": "https://bmw.eu/catalog",
+                    "nullable": true
+                  }
+                },
+                "type": "object"
+              },
+              "line": {
+                "properties": {
+                  "id": {
+                    "type": "integer",
+                    "example": "11188"
+                  },
+                  "name": {
+                    "type": "string",
+                    "example": "AVEO"
+                  },
+                  "image": {
+                    "description": "Size 286x143",
+                    "type": "string",
+                    "example": "/images/model/3f008cb.webp",
+                    "nullable": true
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "GetOffersRequest": [],
+      "NumberPlateFilter": [],
+      "PageFilter": [],
+      "PartCollectionFilter": [],
+      "PartCollectionPageSortFilter": [],
+      "PartIdFilter": [],
+      "PartReplacementsFilter": [],
+      "VehicleTreeFilter": []
+    },
+    "responses": {
+      "ResponseNotFound": {
+        "description": "Not found",
+        "content": {
+          "application/json": {
+            "schema": {
+              "properties": {
+                "error": {
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "example": 404
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "Not found"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            }
+          }
+        }
+      },
+      "InvalidRequest": {
+        "description": "Invalid data provided",
+        "content": {
+          "application/json": {
+            "schema": {
+              "properties": {
+                "error": {
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "example": 400
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "Invalid data provided"
+                    },
+                    "context": {
+                      "properties": {
+                        "parameterName": {
+                          "type": "string",
+                          "example": "Only integer values between \"1\" and \"32767\" are allowed"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            }
+          }
+        }
+      }
+    },
+    "parameters": {
+      "PartIdFilter": {
+        "name": "part_id",
+        "in": "path",
+        "description": "Part ID for getting offers",
+        "required": true,
+        "schema": {
+          "type": "integer"
+        },
+        "example": "12345"
+      },
+      "pin": {
+        "name": "pin",
+        "in": "query",
+        "description": "PIN code for location-based offers",
+        "required": false,
+        "schema": {
+          "type": "integer"
+        },
+        "example": "123456"
+      },
+      "NumberPlateFilter": {
+        "name": "numberPlate",
+        "in": "path",
+        "description": "Vehicle number plate. Only letters and number. Length from 7 to 12 characters.",
+        "required": true,
+        "schema": {
+          "type": "string"
+        },
+        "example": "PB05Q4754"
+      },
+      "PageFilterNumber": {
+        "name": "page[number]",
+        "in": "query",
+        "description": "Number of page",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "default": 1,
+          "maximum": 32767,
+          "minimum": 1
+        },
+        "example": 1
+      },
+      "PageFilterLimit": {
+        "name": "page[limit]",
+        "in": "query",
+        "description": "Number of items per page",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "default": null,
+          "maximum": 32767,
+          "minimum": 1
+        },
+        "example": 100
+      },
+      "PartCollectionFilterCategoryId": {
+        "name": "filter[categoryId]",
+        "in": "query",
+        "description": "Filter by Category ID",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "default": null,
+          "maximum": 32767,
+          "minimum": 1,
+          "example": "4341"
+        },
+        "example": "4341"
+      },
+      "PartCollectionFilterAddUniversalApplicability": {
+        "name": "filter[addUniversalApplicability]",
+        "in": "query",
+        "description": "Additional Filter to allow add universal parts to any vehicle field filters (false - by default)",
+        "required": false,
+        "schema": {
+          "type": "boolean",
+          "default": null
+        },
+        "example": "true"
+      },
+      "PartCollectionFilterMakerId": {
+        "name": "filter[makerId]",
+        "in": "query",
+        "description": "Filter by Maker ID",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "default": null,
+          "maximum": 32767,
+          "minimum": 1,
+          "example": "91"
+        },
+        "example": "91"
+      },
+      "PartCollectionFilterLineId": {
+        "name": "filter[lineId]",
+        "in": "query",
+        "description": "Filter by Line ID",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "default": null,
+          "maximum": 32767,
+          "minimum": 1,
+          "example": "11188"
+        },
+        "example": "11188"
+      },
+      "PartCollectionFilterModelId": {
+        "name": "filter[modelId]",
+        "in": "query",
+        "description": "Filter by Model ID",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "default": null,
+          "maximum": 32767,
+          "minimum": 1,
+          "example": "1637"
+        },
+        "example": "1637"
+      },
+      "PartCollectionFilterConfigurationId": {
+        "name": "filter[configurationId]",
+        "in": "query",
+        "description": "Filter by Configuration ID",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "default": null,
+          "maximum": 2147483647,
+          "minimum": 1,
+          "example": "46703"
+        },
+        "example": "46703"
+      },
+      "PartCollectionFilterYear": {
+        "name": "filter[year]",
+        "in": "query",
+        "description": "Filter by year of configuration",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "default": null,
+          "maximum": 2038,
+          "minimum": 1970,
+          "example": "2020"
+        },
+        "example": "2020"
+      },
+      "PartCollectionFilterOrigin": {
+        "name": "filter[origin]",
+        "in": "query",
+        "description": "Filter by Brand origin",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "default": null,
+          "enum": [
+            "oem",
+            "aftermarket"
+          ]
+        },
+        "example": "oem"
+      },
+      "PartCollectionFilterBrandIds": {
+        "name": "filter[brandIds]",
+        "in": "query",
+        "description": "Filter by Brand IDs. IDs separated by comma",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "default": null,
+          "example": "2681,1872"
+        },
+        "example": "2681,1872"
+      },
+      "PartCollectionFilterClassIds": {
+        "name": "filter[classIds]",
+        "in": "query",
+        "description": "Filter by Class IDs. IDs separated by comma",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "default": null,
+          "example": "249,1139"
+        },
+        "example": "249,1139"
+      },
+      "PartCollectionFilterMrpFrom": {
+        "name": "filter[mrp][from]",
+        "in": "query",
+        "description": "Filter by MRP (from value)",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "default": null,
+          "maximum": 2147483647,
+          "minimum": 1,
+          "example": "100"
+        },
+        "example": "100"
+      },
+      "PartCollectionFilterMrpTo": {
+        "name": "filter[mrp][to]",
+        "in": "query",
+        "description": "Filter by MRP (to value)",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "default": null,
+          "maximum": 2147483647,
+          "minimum": 1,
+          "example": "123"
+        },
+        "example": "12300"
+      },
+      "PartCollectionFilterNumber": {
+        "name": "filter[number]",
+        "in": "query",
+        "description": "Filter parts containing a value in a Part number",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "default": null,
+          "maxLength": 100,
+          "minLength": 4,
+          "example": "F026407094"
+        },
+        "example": "F026407094"
+      },
+      "PartCollectionFilterExactNumber": {
+        "name": "filter[exactNumber]",
+        "in": "query",
+        "description": "Filter parts by EXACT Part number",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "default": null,
+          "maxLength": 100,
+          "minLength": 4,
+          "example": "F026407094"
+        },
+        "example": "F026407094"
+      },
+      "PartCollectionFilterFuzzyNumber": {
+        "name": "filter[fuzzyNumber]",
+        "in": "query",
+        "description": "Filter parts by fuzzy search in Part numbers",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "default": null,
+          "maxLength": 100,
+          "minLength": 4,
+          "example": "F020007094"
+        },
+        "example": "F020007094"
+      },
+      "PartCollectionSortFilterSort": {
+        "name": "page[sort]",
+        "in": "query",
+        "description": "Sort of page items. Use \"name\" to ascending order and \"-\" + \"name\" to descending order.",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "default": "mrp",
+          "enum": [
+            "mrp",
+            "-mrp",
+            "name",
+            "-name",
+            "number",
+            "-number"
+          ]
+        },
+        "example": "mrp"
+      },
+      "PartIdFilterPartId": {
+        "name": "partId",
+        "in": "path",
+        "description": "ID of part",
+        "required": true,
+        "schema": {
+          "type": "integer"
+        },
+        "example": 1307673
+      },
+      "PartReplacementsFilterIsRelated": {
+        "name": "filter[isRelated]",
+        "in": "query",
+        "description": "Filter by isRelated parameter",
+        "required": false,
+        "schema": {
+          "type": "boolean",
+          "default": null
+        },
+        "example": false
+      },
+      "PartReplacementsFilterBrandId": {
+        "name": "filter[brandId]",
+        "in": "query",
+        "description": "Filter by Brand ID parameter",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "default": null,
+          "maximum": 32767,
+          "minimum": 1,
+          "example": "872"
+        },
+        "example": "872"
+      },
+      "PartReplacementsFilterClassId": {
+        "name": "filter[classId]",
+        "in": "query",
+        "description": "Filter by Class ID parameter",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "default": null,
+          "maximum": 32767,
+          "minimum": 1,
+          "example": "3348"
+        },
+        "example": "3348"
+      },
+      "PartReplacementsFilterOrigin": {
+        "name": "filter[brandOrigin]",
+        "in": "query",
+        "description": "Filter by Brand origin",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "default": null,
+          "enum": [
+            "oem",
+            "aftermarket"
+          ]
+        },
+        "example": "oem"
+      },
+      "VehicleTreeFilterMakerId": {
+        "name": "makerId",
+        "in": "query",
+        "description": "Filter by Maker ID",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "default": null,
+          "maximum": 32767,
+          "minimum": 1,
+          "example": "91"
+        },
+        "example": "91"
+      },
+      "VehicleTreeFilterLineId": {
+        "name": "lineId",
+        "in": "query",
+        "description": "Filter by Line ID",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "default": null,
+          "maximum": 32767,
+          "minimum": 1,
+          "example": "11188"
+        },
+        "example": "11188"
+      },
+      "VehicleTreeFilterModelId": {
+        "name": "modelId",
+        "in": "query",
+        "description": "Filter by Model ID",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "default": null,
+          "maximum": 32767,
+          "minimum": 1,
+          "example": "1637"
+        },
+        "example": "1637"
+      },
+      "VehicleTreeFilterConfigurationId": {
+        "name": "configurationId",
+        "in": "query",
+        "description": "Filter by Configuration ID",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "default": null,
+          "maximum": 2147483647,
+          "minimum": 1,
+          "example": "46703"
+        },
+        "example": "46703"
+      },
+      "VehicleTreeFilterYear": {
+        "name": "year",
+        "in": "query",
+        "description": "Filter by Year (returns all vehicles in range for the given year)",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "default": null,
+          "maximum": 2147483647,
+          "minimum": 1,
+          "example": "2020"
+        },
+        "example": "46703"
+      },
+      "SearchTerm": {
+        "name": "term",
+        "in": "query",
+        "description": "query term for search",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "default": null,
+          "maximum": 100,
+          "minimum": 4,
+          "example": "viper for swift"
+        },
+        "example": "hella viper for swift"
+      },
+      "brand": {
+        "name": "brand",
+        "in": "query",
+        "description": "recognized car maker ID in query",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "default": null,
+          "example": "56"
+        },
+        "example": "56"
+      },
+      "brandTerm": {
+        "name": "brandTerm",
+        "in": "query",
+        "description": "recognized car maker name in query",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "default": null,
+          "maximum": 100,
+          "minimum": 3,
+          "example": "bmw"
+        },
+        "example": "bmw"
+      },
+      "line": {
+        "name": "line",
+        "in": "query",
+        "description": "recognized car model line ID in query",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "default": null,
+          "example": "11172"
+        },
+        "example": "11172"
+      },
+      "lineTerm": {
+        "name": "lineTerm",
+        "in": "query",
+        "description": "recognized car model line name in query",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "default": null,
+          "maximum": 100,
+          "minimum": 4,
+          "example": "3 series"
+        },
+        "example": "3 series"
+      },
+      "year": {
+        "name": "year",
+        "in": "query",
+        "description": "vehicle year for search",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "default": null,
+          "example": "2011"
+        },
+        "example": "2011"
+      },
+      "vehicle": {
+        "name": "vehicle",
+        "in": "query",
+        "description": "recognized vehicle (configuration / modification) ID",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "default": null,
+          "example": "3022"
+        },
+        "example": "3022"
+      },
+      "modTerm": {
+        "name": "modTerm",
+        "in": "query",
+        "description": "recognized vehicle (configuration / modification) name",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "default": null,
+          "maximum": 100,
+          "minimum": 3,
+          "example": "320i"
+        },
+        "example": "320i"
+      },
+      "category": {
+        "name": "category",
+        "in": "query",
+        "description": "recognized category ID",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "default": null,
+          "example": "4990"
+        },
+        "example": "4990"
+      },
+      "categoryTerm": {
+        "name": "categoryTerm",
+        "in": "query",
+        "description": "recognized category name",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "default": null,
+          "maximum": 100,
+          "minimum": 4,
+          "example": "ac compressor oil"
+        },
+        "example": "ac compressor oil"
+      },
+      "sessionId": {
+        "name": "sessionId",
+        "in": "query",
+        "description": "Internal param for speed up search after first request with same \"?term=XXX\" param",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "default": null,
+          "maximum": 100,
+          "minimum": 4,
+          "example": "a994412a-94b3-40fd-9a07-8db2df7679a0"
+        },
+        "example": "a994412a-94b3-40fd-9a07-8db2df7679a0"
+      },
+      "languageCode": {
+        "name": "languageCode",
+        "in": "query",
+        "description": "Internal usage. Always \"en\" for now",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "default": null,
+          "maximum": 2,
+          "minimum": 2,
+          "example": "en"
+        },
+        "example": "en"
+      }
+    },
+    "securitySchemes": {
+      "BasicAuth": {
+        "type": "http",
+        "scheme": "basic"
+      }
+    }
+  },
+  "security": [
+    {
+      "BasicAuth": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "Brand",
+      "description": "Brand"
+    },
+    {
+      "name": "Category",
+      "description": "Category"
+    },
+    {
+      "name": "Offers",
+      "description": "Offers"
+    },
+    {
+      "name": "Part",
+      "description": "Part"
+    },
+    {
+      "name": "Recognizer",
+      "description": "Recognizer"
+    },
+    {
+      "name": "Search",
+      "description": "Search"
+    },
+    {
+      "name": "Vehicle",
+      "description": "Vehicle"
+    }
+  ]
+}

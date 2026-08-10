@@ -37,6 +37,28 @@ function updateSettings(patch) {
   return settings;
 }
 
+/**
+ * A part is sellable only if it carries a positive rupee price.
+ *
+ * The supplier catalogue returns `mrp: null` for parts with no published price,
+ * and an unpriced part used to fall through the engine as zero — an order of
+ * them totalled NPR 0, which is a free order rather than a blocked one. Money
+ * must fail closed.
+ */
+function hasPrice(part) {
+  const v = Number(part?.priceInr);
+  return Number.isFinite(v) && v > 0;
+}
+
+class UnpricedPartError extends Error {
+  constructor(parts) {
+    super('Some items have no price and cannot be ordered');
+    this.name = 'UnpricedPartError';
+    this.parts = parts;
+    this.statusCode = 409;
+  }
+}
+
 function chargeableWeight(part, qty, mode) {
   const f = settings.freight;
   const actual = (part.weightKg || 0) * qty;
@@ -56,7 +78,16 @@ function chargeableWeight(part, qty, mode) {
  */
 function priceOrder(lines, mode = 'ROAD') {
   const s = settings;
-  const goodsInr = lines.reduce((sum, l) => sum + l.part.priceInr * l.qty, 0);
+
+  // Refuse loudly rather than quietly quoting zero.
+  const unpriced = lines.filter((l) => !hasPrice(l.part));
+  if (unpriced.length) {
+    throw new UnpricedPartError(
+      unpriced.map((l) => ({ slug: l.part?.slug || null, name: l.part?.name || 'Unknown part' }))
+    );
+  }
+
+  const goodsInr = lines.reduce((sum, l) => sum + Number(l.part.priceInr) * l.qty, 0);
   const goodsNpr = goodsInr * s.fxInrToNpr;
 
   let freightNpr = 0;
@@ -118,10 +149,23 @@ function priceOrder(lines, mode = 'ROAD') {
 }
 
 /** Convenience for listing pages — price one unit. */
+/**
+ * Display price for one unit, or null when the part cannot be priced.
+ * Callers render "price on request" rather than a number.
+ */
 function priceUnit(part) {
+  if (!hasPrice(part)) return null;
   return priceOrder([{ part, qty: 1 }]).total;
 }
 
 const round = (n) => Math.round(n * 100) / 100;
 
-module.exports = { priceOrder, priceUnit, getSettings, updateSettings, DEFAULTS };
+module.exports = {
+  priceOrder,
+  priceUnit,
+  hasPrice,
+  UnpricedPartError,
+  getSettings,
+  updateSettings,
+  DEFAULTS,
+};

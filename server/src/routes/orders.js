@@ -1,6 +1,6 @@
 const router = require('express').Router();
 const { provider } = require('../catalog');
-const { priceOrder } = require('../pricing');
+const { priceOrder, UnpricedPartError } = require('../pricing');
 const { orderStore } = require('../store/orderStore');
 const { requireAdmin } = require('../middleware/requireAdmin');
 
@@ -28,7 +28,16 @@ router.post('/', async (req, res, next) => {
     const lines = await resolveLines(items);
     if (!lines.length) return res.status(400).json({ error: 'Cart is empty' });
 
-    const quote = priceOrder(lines, mode);
+    let quote;
+    try {
+      quote = priceOrder(lines, mode);
+    } catch (e) {
+      // An unpriced line is a bad cart, not a server fault.
+      if (e instanceof UnpricedPartError) {
+        return res.status(409).json({ error: e.message, parts: e.parts });
+      }
+      throw e;
+    }
 
     const order = await orderStore.create({
       lines,

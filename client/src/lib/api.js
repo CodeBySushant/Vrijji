@@ -16,7 +16,11 @@ export const api = {
   variants: (brand, model) =>
     req('/catalog/variants?brand=' + encodeURIComponent(brand) + '&model=' + encodeURIComponent(model)),
   categories: () => req('/catalog/categories'),
-  parts: (q = {}) => req('/catalog/parts?' + new URLSearchParams(q)),
+  parts: (q = {}) =>
+    // Drop empty values so the server never sees `configurationId=undefined`.
+    req('/catalog/parts?' + new URLSearchParams(
+      Object.fromEntries(Object.entries(q).filter(([, v]) => v !== '' && v != null))
+    )),
   part: (slug) => req('/catalog/parts/' + slug),
   search: (q) => req('/catalog/search?q=' + encodeURIComponent(q)),
   quote: (items, mode) =>

@@ -69,14 +69,36 @@ const GLYPHS = {
   ),
 };
 
-export function PartGlyph({ category, size = 96 }) {
+// `category` is a slug in the mock catalogue and a numeric id from the supplier,
+// so the numeric case falls back to matching the part or class name instead.
+const GLYPH_HINTS = [
+  ['brakes', ['brake', 'disc', 'caliper', 'pad']],
+  ['filters', ['filter']],
+  ['suspension', ['suspension', 'shock', 'strut', 'spring', 'steering', 'arm']],
+  ['electrical', ['electric', 'alternator', 'starter', 'battery', 'sensor', 'lamp', 'light', 'bulb', 'wiring']],
+  ['cooling', ['radiator', 'cooling', 'coolant', 'thermostat', 'fan', 'condenser']],
+  ['transmission', ['clutch', 'gear', 'transmission', 'axle', 'shaft']],
+  ['body', ['body', 'bumper', 'door', 'mirror', 'panel', 'glass', 'wiper']],
+  ['engine', ['engine', 'belt', 'piston', 'valve', 'gasket', 'oil', 'pump', 'plug']],
+];
+
+function glyphKey(category, name) {
+  if (GLYPHS[category]) return category;
+  const hay = String(name || '').toLowerCase();
+  for (const [key, needles] of GLYPH_HINTS) {
+    if (needles.some((n) => hay.includes(n))) return key;
+  }
+  return 'engine';
+}
+
+export function PartGlyph({ category, name, size = 96 }) {
   return (
     <svg
       width={size} height={size} viewBox="0 0 72 72" fill="none"
       stroke="#0F5C2E" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"
       opacity="0.6" aria-hidden="true"
     >
-      {GLYPHS[category] || GLYPHS.engine}
+      {GLYPHS[glyphKey(category, name)]}
     </svg>
   );
 }
@@ -380,6 +402,10 @@ export function Footer() {
 export function useStock() {
   const { t } = useI18n();
   return (n) => {
+    // null means "we have no stock figure", not "zero". `null <= 0` is true in
+    // JavaScript, so the old check marked every supplier part out of stock —
+    // the listing looked entirely sold out.
+    if (n === null || n === undefined) return { cls: 'unknown', text: t('stock.unknown') };
     if (n <= 0) return { cls: 'out', text: t('stock.out') };
     if (n <= 2) return { cls: 'low', text: `${t('stock.low')} ${n} ${t('stock.lowSuffix')}` };
     return { cls: 'in', text: t('stock.in') };
@@ -391,16 +417,35 @@ export function PartCard({ part }) {
   const { t, tPart } = useI18n();
   const stock = useStock();
   const s = stock(part.stock);
+  const [imgFailed, setImgFailed] = useState(false);
+
+  // Supplier parts carry a real photo; the mock catalogue does not. Fall back
+  // to the drawn glyph rather than leaving a broken image frame.
+  const showImage = part.image && !imgFailed;
 
   return (
     <Link to={'/p/' + part.slug} className="part">
-      <div className="part-fig"><PartGlyph category={part.category} /></div>
+      <div className="part-fig">
+        {showImage ? (
+          <img src={part.image} alt="" loading="lazy" className="part-photo"
+               onError={() => setImgFailed(true)} />
+        ) : (
+          <PartGlyph category={part.category} name={part.className || part.name} />
+        )}
+      </div>
       <div className="part-body">
         <span className="part-brand">{part.brand}</span>
         <span className="part-name">{tPart(part.name)}</span>
         <span className={'stock ' + s.cls}>{s.text}</span>
         <span className="part-price">
-          {npr(part.priceNpr)} <small>· {part.etaDays}{t('part.eta')}</small>
+          {/* The supplier publishes no price for some parts. Say so plainly
+              instead of rendering an empty or zero figure. */}
+          {part.priceNpr == null
+            ? <em className="price-na">{t('part.priceOnRequest')}</em>
+            : npr(part.priceNpr)}
+          {/* Delivery estimate comes from a seller offer. Without one, show
+              nothing rather than "null days". */}
+          {part.etaDays != null && <small>· {part.etaDays}{t('part.eta')}</small>}
         </span>
       </div>
     </Link>

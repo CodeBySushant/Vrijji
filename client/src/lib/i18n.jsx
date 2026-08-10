@@ -22,6 +22,15 @@ const en = {
   'common.home': 'Home',
   'common.back': 'Back to the shop',
 
+  'stock.unknown': 'Availability on request',
+  'part.priceOnRequest': 'Price on request',
+  'pdp.fitYesTitle': 'Fits your vehicle',
+  'pdp.fitYearTitle': 'Check the year',
+  'pdp.fitYearBody': 'This part suits your model but a different year. Listed for:',
+  'pdp.fitNoTitle': 'Does not fit your vehicle',
+  'pdp.fitNoBody': 'This part is listed for:',
+  'pdp.fitUnknownTitle': 'Fitment not confirmed',
+  'pdp.fitUnknownBody': 'We have no compatibility data for this part. Message us your vehicle details before ordering.',
   'vs.popularMakes': 'Popular carmakers',
   'vs.allMakes': 'All carmakers, A-Z',
   'hero.eyebrow': 'India to Nepal · genuine parts',
@@ -221,6 +230,15 @@ const ne = {
   'common.home': 'गृहपृष्ठ',
   'common.back': 'पसलमा फर्कनुहोस्',
 
+  'stock.unknown': 'उपलब्धता सोध्नुहोस्',
+  'part.priceOnRequest': 'मूल्य सोध्नुहोस्',
+  'pdp.fitYesTitle': 'तपाईंको गाडीमा मिल्छ',
+  'pdp.fitYearTitle': 'वर्ष जाँच्नुहोस्',
+  'pdp.fitYearBody': 'यो पार्ट तपाईंको मोडेलमा मिल्छ तर अर्को वर्षको लागि। सूचीबद्ध:',
+  'pdp.fitNoTitle': 'तपाईंको गाडीमा मिल्दैन',
+  'pdp.fitNoBody': 'यो पार्ट यी गाडीहरूको लागि हो:',
+  'pdp.fitUnknownTitle': 'मिल्ने पुष्टि भएको छैन',
+  'pdp.fitUnknownBody': 'यो पार्टको कम्प्याटिबिलिटी डाटा छैन। अर्डर गर्नुअघि गाडीको विवरण पठाउनुहोस्।',
   'vs.popularMakes': 'लोकप्रिय कार निर्माता',
   'vs.allMakes': 'सबै कार निर्माता, अ-ज्ञ',
   'hero.eyebrow': 'भारतबाट नेपाल · असली पार्ट्स',
@@ -465,8 +483,35 @@ export function I18nProvider({ children }) {
   // visible in development rather than rendering blank.
   const t = useCallback((key) => DICT[lang]?.[key] ?? en[key] ?? key, [lang]);
 
-  const tCat = useCallback((id) => t('cat.' + id), [t]);
-  const tCatBlurb = useCallback((id) => t('cat.' + id + '.b'), [t]);
+  // The mock catalogue uses slug ids ("brakes") that have translations. boodmo
+  // uses numeric ids ("4328") that never will, and t() returns the key itself
+  // when a translation is missing — which is why categories rendered as
+  // "cat.4328". So: translate when a translation exists, otherwise fall back to
+  // the name the catalogue gave us.
+  const hasKey = useCallback((key) => Boolean(DICT[lang]?.[key] ?? en[key]), [lang]);
+
+  const tCat = useCallback(
+    (idOrCat) => {
+      const cat = typeof idOrCat === 'object' && idOrCat !== null ? idOrCat : null;
+      const id = cat ? cat.id : idOrCat;
+      const key = 'cat.' + id;
+      if (hasKey(key)) return t(key);
+      return cat?.name || String(id ?? '');
+    },
+    [t, hasKey]
+  );
+
+  const tCatBlurb = useCallback(
+    (idOrCat) => {
+      const cat = typeof idOrCat === 'object' && idOrCat !== null ? idOrCat : null;
+      const id = cat ? cat.id : idOrCat;
+      const key = 'cat.' + id + '.b';
+      if (hasKey(key)) return t(key);
+      // A supplier category has no blurb; say nothing rather than "cat.4328.b".
+      return '';
+    },
+    [t, hasKey]
+  );
   const tPart = useCallback(
     (name) => (lang === 'ne' ? PART_NAMES_NE[name] || name : name),
     [lang]

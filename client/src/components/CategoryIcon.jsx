@@ -77,7 +77,31 @@ const FALLBACK = (
   </>
 );
 
-export default function CategoryIcon({ id, size = 40 }) {
+// Supplier categories have numeric ids, so when the id is not one of our own
+// slugs the icon is chosen from the category name instead of falling through to
+// the neutral box for every tile.
+const NAME_HINTS = [
+  ['brakes', ['brake']],
+  ['filters', ['filter']],
+  ['suspension', ['suspension', 'steering', 'shock', 'spring', 'axle', 'wheel']],
+  ['electrical', ['electric', 'light', 'lamp', 'ignition', 'battery', 'sensor', 'starter', 'wiring']],
+  ['cooling', ['cooling', 'radiator', 'coolant', 'air condition', 'heating', 'thermostat']],
+  ['transmission', ['transmission', 'clutch', 'gearbox', 'drive', 'differential']],
+  ['body', ['body', 'bumper', 'door', 'mirror', 'glass', 'windscreen', 'wiper', 'interior', 'exterior', 'accessor']],
+  ['engine', ['engine', 'belt', 'gasket', 'oil', 'fuel', 'exhaust', 'maintenance', 'service', 'cable']],
+];
+
+function resolveKey(id, name) {
+  if (PATHS[id]) return id;
+  const hay = String(name || '').toLowerCase();
+  for (const [key, needles] of NAME_HINTS) {
+    if (needles.some((n) => hay.includes(n))) return key;
+  }
+  return null;
+}
+
+export default function CategoryIcon({ id, name, size = 40 }) {
+  const key = resolveKey(id, name);
   return (
     <svg
       width={size}
@@ -91,7 +115,7 @@ export default function CategoryIcon({ id, size = 40 }) {
       aria-hidden="true"
       focusable="false"
     >
-      {PATHS[id] || FALLBACK}
+      {PATHS[key] || FALLBACK}
     </svg>
   );
 }

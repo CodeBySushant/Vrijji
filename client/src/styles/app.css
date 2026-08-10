@@ -603,6 +603,35 @@ img { max-width: 100%; display: block; }
   font-family: var(--mono); font-size: var(--t-xs); color: var(--ink-3);
 }
 
+.price-na {
+  font-style: normal; font-size: var(--t-sm);
+  color: var(--ink-3); font-family: var(--body);
+}
+
+/* Supplier parts arrive without a stock figure until an offer exists. */
+.stock.unknown { color: var(--ink-3); }
+.part-photo {
+  width: 100%; height: 100%;
+  object-fit: contain; padding: var(--s3);
+  mix-blend-mode: multiply;
+}
+
+/* ---------- Fitment band ----------
+   Four states, colour-coded so the answer is readable before the words are.
+   Green only for a confirmed match — everything else must not look like a yes. */
+.fit-band {
+  display: flex; flex-direction: column; gap: 3px;
+  padding: 11px 14px; border-radius: var(--r-md);
+  border: 1px solid; border-left-width: 3px;
+  margin-bottom: var(--s3); font-size: var(--t-sm);
+}
+.fit-band strong { font-weight: 600; }
+.fit-band span { font-size: var(--t-xs); line-height: 1.5; }
+.fit-yes     { background: var(--green-pale); border-color: var(--green); color: var(--green); }
+.fit-maybe   { background: #FFF9EC; border-color: var(--amber); color: #6B4A00; }
+.fit-no      { background: #FBEFEE; border-color: var(--red); color: var(--red); }
+.fit-unknown { background: var(--paper-2); border-color: var(--line-2); color: var(--ink-2); }
+
 /* ---------- Social links ----------
    `.ftr ul` sets display:grid and outranks a bare `.socials`, so the element
    selector is needed here to win the cascade without !important.

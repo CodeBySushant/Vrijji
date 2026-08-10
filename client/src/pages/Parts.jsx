@@ -17,13 +17,18 @@ export default function Parts() {
 
   useEffect(() => { api.categories().then(setCats).catch(() => {}); }, []);
 
+  // Scoping to the saved vehicle is what makes the "fits your car" claim real
+  // rather than decorative.
+  const configurationId = vehicle?.configurationId || '';
+  const activeCat = cats.find((c) => c.id === category) || null;
+
   useEffect(() => {
     setLoading(true);
-    api.parts({ category, sort, limit: 60 })
+    api.parts({ category, sort, configurationId, limit: 60 })
       .then(setData)
       .catch(() => setData({ rows: [], total: 0 }))
       .finally(() => setLoading(false));
-  }, [category, sort]);
+  }, [category, sort, configurationId]);
 
   const setParam = (k, v) => {
     const next = new URLSearchParams(params);
@@ -35,7 +40,7 @@ export default function Parts() {
     <main className="wrap">
       <div className="crumbs">
         <Link to="/">{t('common.home')}</Link> / {t('nav.parts')}
-        {category ? ' / ' + tCat(category) : ''}
+        {category ? ' / ' + tCat(cats.find((c) => c.id === category) || category) : ''}
       </div>
 
       {vehicle?.brand && (
@@ -45,10 +50,10 @@ export default function Parts() {
       )}
 
       <h1 style={{ fontSize: 'var(--t-2xl)', marginBottom: 'var(--s2)' }}>
-        {category ? tCat(category) : t('list.all')}
+        {category ? tCat(activeCat || category) : t('list.all')}
       </h1>
       <p className="muted" style={{ marginTop: 0, marginBottom: 'var(--s5)' }}>
-        {category ? tCatBlurb(category) : t('list.allBlurb')}
+        {category ? tCatBlurb(activeCat || category) : t('list.allBlurb')}
       </p>
 
       <div className="between" style={{ marginBottom: 'var(--s4)', flexWrap: 'wrap' }}>
@@ -58,7 +63,7 @@ export default function Parts() {
           {cats.map((c) => (
             <button key={c.id}
                     className={'btn ' + (category === c.id ? 'btn-dark' : 'btn-ghost')}
-                    onClick={() => setParam('category', c.id)}>{tCat(c.id)}</button>
+                    onClick={() => setParam('category', c.id)}>{tCat(c)}</button>
           ))}
         </div>
         <div className="field" style={{ minWidth: 190 }}>

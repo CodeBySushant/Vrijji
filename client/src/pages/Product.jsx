@@ -95,11 +95,7 @@ export default function Product() {
           <span className="part-brand">{part.brand}</span>
           <h1 style={{ fontSize: 'var(--t-xl)', margin: 'var(--s2) 0 var(--s3)' }}>{tPart(part.name)}</h1>
 
-          {vehicle?.brand && (
-            <div className="pill" style={{ display: 'inline-block', marginBottom: 'var(--s3)' }}>
-              {t('pdp.fitsYour')} {vehicle.brand} {vehicle.model} {vehicle.year}
-            </div>
-          )}
+          {vehicle?.brand && <FitmentBand part={part} vehicle={vehicle} t={t} />}
 
           <div className={'stock ' + s.cls} style={{ marginBottom: 'var(--s4)' }}>{s.text}</div>
 
@@ -152,5 +148,87 @@ export default function Product() {
         </section>
       )}
     </main>
+  );
+}
+
+/* ---------- Fitment ----------
+   This band used to assert "Fits your 2018 Swift" for every part, because the
+   mock catalogue marked everything fitsAll. It was a promise the system could
+   not keep, and wrong-part orders are the single largest source of loss in a
+   cross-border model where returns are uneconomic (section 5.5).
+
+   With real compatibility data from the supplier it becomes an actual check
+   with three honest outcomes: confirmed, contradicted, or unknown. Unknown is
+   shown as unknown rather than being dressed up as a yes. */
+function FitmentBand({ part, vehicle, t }) {
+  const rows = Array.isArray(part.fitment) ? part.fitment : null;
+
+  // No compatibility data at all — say so rather than implying a match.
+  if (!rows || rows.length === 0) {
+    if (part.fitsAll) {
+      return (
+        <div className="pill" style={{ display: 'inline-block', marginBottom: 'var(--s3)' }}>
+          {t('pdp.fitsYour')} {vehicle.brand} {vehicle.model} {vehicle.year}
+        </div>
+      );
+    }
+    return (
+      <div className="fit-band fit-unknown">
+        <strong>{t('pdp.fitUnknownTitle')}</strong>
+        <span>{t('pdp.fitUnknownBody')}</span>
+      </div>
+    );
+  }
+
+  const eq = (a, b) =>
+    String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+
+  const makerHits = rows.filter((r) => eq(r.maker, vehicle.brand));
+  const lineHits = makerHits.filter((r) => eq(r.line, vehicle.model));
+
+  // Year is checked against the production window when the data carries one.
+  const year = Number(vehicle.year);
+  const inWindow = (r) => {
+    if (!year) return true;
+    const from = r.from ? new Date(r.from).getFullYear() : null;
+    const to = r.to ? new Date(r.to).getFullYear() : null;
+    if (from && year < from) return false;
+    if (to && year > to) return false;
+    return true;
+  };
+  const exact = lineHits.filter(inWindow);
+
+  if (exact.length) {
+    return (
+      <div className="fit-band fit-yes">
+        <strong>{t('pdp.fitYesTitle')}</strong>
+        <span>
+          {vehicle.brand} {vehicle.model}
+          {vehicle.year ? ' ' + vehicle.year : ''}
+          {exact[0].configuration ? ' · ' + exact[0].configuration : ''}
+        </span>
+      </div>
+    );
+  }
+
+  // Right car, wrong year — worth being specific, since the customer may have
+  // simply mis-picked the year.
+  if (lineHits.length) {
+    return (
+      <div className="fit-band fit-maybe">
+        <strong>{t('pdp.fitYearTitle')}</strong>
+        <span>{t('pdp.fitYearBody')} {lineHits.map((r) => r.configuration).filter(Boolean).slice(0, 3).join(', ')}</span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="fit-band fit-no">
+      <strong>{t('pdp.fitNoTitle')}</strong>
+      <span>
+        {t('pdp.fitNoBody')} {rows.slice(0, 3).map((r) => `${r.maker} ${r.line}`).join(', ')}
+        {part.fitmentTotal > 3 ? ` +${part.fitmentTotal - 3}` : ''}
+      </span>
+    </div>
   );
 }
