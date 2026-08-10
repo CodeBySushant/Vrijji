@@ -4,6 +4,16 @@ const { priceUnit } = require('../pricing');
 const { partCacheStore, applyWeightOverrides } = require('../store/partCacheStore');
 const { supabasePricing } = require('../pricing/supabaseSource');
 
+// Logged once per distinct message, so a persistent cache fault does not fill
+// the console on every page view.
+const warned = new Set();
+function cacheWarn(e) {
+  const msg = e?.message || String(e);
+  if (warned.has(msg)) return;
+  warned.add(msg);
+  console.warn('part cache write failed (ignored) —', msg);
+}
+
 /**
  * Attach NPR pricing. When Riddi's Supabase function is configured it is the
  * source of truth (his handover's first rule: one implementation, not two) and
@@ -73,7 +83,10 @@ router.get('/parts', async (req, res, next) => {
     // Ops-corrected weights win over the category estimate, and they must be
     // applied before pricing or the freight figure uses the wrong mass.
     await applyWeightOverrides(out.rows);
-    partCacheStore.putMany(out.rows); // fire and forget; caching must not block
+    // Fire and forget so caching never delays a page — but with a catch, or an
+    // unhandled rejection terminates the process on Node 15+. Caching failing
+    // must not take the shop down with it.
+    partCacheStore.putMany(out.rows).catch(cacheWarn);
     await attachPrices(out.rows);
     res.json({ total: out.total, rows: out.rows });
   } catch (e) { next(e); }
@@ -84,7 +97,7 @@ router.get('/parts/:slug', async (req, res, next) => {
     if (!part) return res.status(404).json({ error: 'Part not found' });
 
     await applyWeightOverrides([part, ...(part.alternatives || []), ...(part.related || [])]);
-    partCacheStore.put(part);
+    partCacheStore.put(part).catch(cacheWarn);
     await attachPrices([part, ...(part.alternatives || []), ...(part.related || [])]);
     res.json(part);
   } catch (e) { next(e); }

@@ -44,6 +44,21 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: 'Something broke on our side. Try again.' });
 });
 
+/* A background rejection used to kill the process outright, which looks from
+ * the client like ECONNRESET followed by ECONNREFUSED and says nothing about
+ * why. Log it loudly and keep serving: an unhandled rejection in a cache write
+ * or an audit entry is not a reason to take the shop offline. */
+process.on('unhandledRejection', (reason) => {
+  console.error('UNHANDLED REJECTION (server kept running):', reason);
+});
+
+// An uncaught exception is a different matter — state may be unsound — so this
+// reports properly and then exits, rather than dying silently.
+process.on('uncaughtException', (err) => {
+  console.error('UNCAUGHT EXCEPTION — shutting down:', err);
+  process.exit(1);
+});
+
 const port = process.env.PORT || 4000;
 
 (async () => {

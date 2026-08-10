@@ -45,12 +45,45 @@ function normaliseHs(hsn) {
   return digits.slice(0, 4) + '.' + digits.slice(4, 6);
 }
 
-/** Media paths come back relative; make them absolute or drop them. */
+/**
+ * Media paths come back relative and the docs never say what to prefix them
+ * with, which is why images were silently failing: a wrong host 404s, the card
+ * falls back to its glyph, and it looks identical to having no image at all.
+ *
+ * The spec is inconsistent about it too — PartImageInfo shows
+ * `/cache/catalog_part/...` while the smartsearch example shows
+ * `/media/cache/catalog_image/...`. So a `/media` prefix is added when the path
+ * looks like a cache path and the configured base does not already carry one.
+ * Run find-media-base.mjs to settle it for certain.
+ */
+/**
+ * boodmo serves two kinds of picture and the difference matters to a customer
+ * checking they are buying the right thing:
+ *
+ *   /images/parts/...   a photo of this part
+ *   /images/family/...  generic artwork for the part class, reused across every
+ *                       member of it — which is why four accessory kits all
+ *                       show the same grid of icons
+ *
+ * PartInfo also carries `ownPhoto`, but the listing endpoint does not, so the
+ * path is the reliable signal in both places.
+ */
+function isGenericImage(path) {
+  return /\/images\/family\//.test(String(path || ''));
+}
+
 function absoluteImage(path, mediaBase) {
   if (!path) return null;
   if (/^https?:\/\//i.test(path)) return path;
   if (!mediaBase) return null;
-  return mediaBase.replace(/\/$/, '') + path;
+
+  const base = mediaBase.replace(/\/$/, '');
+  let p = path.startsWith('/') ? path : '/' + path;
+
+  if (!/\/media$/.test(base) && /^\/(cache|images)\//.test(p) && process.env.BOODMO_MEDIA_PREFIX !== 'false') {
+    p = '/media' + p;
+  }
+  return base + p;
 }
 
 class BoodmoProvider extends CatalogProvider {
@@ -197,6 +230,9 @@ class BoodmoProvider extends CatalogProvider {
       weightIsEstimated: true,
 
       image: absoluteImage(p.imageWhiteLabel || p.image, this.#mediaBase),
+      // Lets the card show class artwork as what it is rather than passing it
+      // off as a product photo.
+      imageIsGeneric: isGenericImage(p.imageWhiteLabel || p.image),
       description: p.descriptionPublic || null,
 
       // Stock and ETA live on offers, not on the part. Filled in on the detail
@@ -304,6 +340,12 @@ class BoodmoProvider extends CatalogProvider {
       fitsAll: false,
     };
     part.image = part.images[0] || null;
+    // `ownPhoto` is authoritative here; fall back to the path when it is absent.
+    part.imageIsGeneric = info.ownPhoto === true
+      ? false
+      : isGenericImage(
+          (info.imagesWhiteLabel?.[0] || info.images?.[0] || {}).medium
+        );
 
     // Fitment at last: a real list of vehicles rather than a blanket claim.
     const compat = await this.#client.get(`/api/v1/part-compatibilities/${partId}`, {
@@ -342,6 +384,7 @@ class BoodmoProvider extends CatalogProvider {
         weightKg: estimateWeightKg({ className: r.class?.name, name: r.name }),
         weightIsEstimated: true,
         image: absoluteImage(r.imageWhiteLabel || r.image, this.#mediaBase),
+        imageIsGeneric: isGenericImage(r.imageWhiteLabel || r.image),
         stock: null,
         etaDays: null,
         fitsAll: false,
@@ -500,4 +543,4 @@ function pickBestOffer(offers) {
   return { ...best, hasStock: inStock.length > 0 };
 }
 
-module.exports = { BoodmoProvider, makeSlug, idFromSlug, normaliseHs, pickBestOffer, yearRange };
+module.exports = { BoodmoProvider, makeSlug, idFromSlug, normaliseHs, pickBestOffer, yearRange, isGenericImage };
