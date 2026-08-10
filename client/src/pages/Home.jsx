@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import VehicleSelector from '../components/VehicleSelector';
-import CategoryIcon from '../components/CategoryIcon';
+import CategoryArt from '../components/CategoryArt';
 import ModeIcon from '../components/ModeIcon';
 import { useProgressive, LoadMore } from '../components/LoadMore';
 import { PartCard, Reveal } from '../components';
@@ -80,7 +80,7 @@ export default function Home() {
             <div className="tile-grid">
               {shownCats.items.map((c) => (
                 <Link key={c.id} to={'/parts?category=' + c.id} className="tile">
-                  <span className="tile-fig"><CategoryIcon id={c.id} name={c.name} /></span>
+                  <span className="tile-fig"><CategoryArt id={c.id} name={c.name} image={c.image} /></span>
                   <span className="tile-name">{tCat(c)}</span>
                   {tCatBlurb(c) && <span className="tile-blurb">{tCatBlurb(c)}</span>}
                   {/* A supplier catalogue does not return counts; showing

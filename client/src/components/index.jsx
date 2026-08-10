@@ -479,7 +479,11 @@ export function PartCard({ part }) {
     <Link to={'/p/' + part.slug} className="part">
       <div className="part-fig">
         {showImage ? (
-          <img src={part.image} alt="" loading="lazy" className="part-photo"
+          /* Class artwork is drawn much larger than a product photo and fills
+             the frame, which made a generic icon look like the actual item.
+             Sized down and muted so it reads as a placeholder. */
+          <img src={part.image} alt="" loading="lazy"
+               className={'part-photo' + (part.imageIsGeneric ? ' part-photo-generic' : '')}
                onError={() => setImgFailed(true)} />
         ) : (
           <PartGlyph category={part.category} name={part.className || part.name} />

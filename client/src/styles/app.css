@@ -687,13 +687,28 @@ img { max-width: 100%; display: block; }
 
 .tile-fig {
   display: grid; place-items: center;
-  width: 56px; height: 56px;
+  /* Larger than the old 56px icon chip: real artwork needs room to read, and
+     this is the element that carries the tile. */
+  width: 84px; height: 84px;
   margin-bottom: var(--s2);
   border-radius: var(--r-md);
   background: var(--paper-2);
   color: var(--green);
+  overflow: hidden;
   transition: background .22s var(--ease), color .22s var(--ease);
 }
+.tile-art {
+  width: 100%; height: 100%;
+  object-fit: contain;
+  padding: 10px;
+  /* Line art on a white background sits flat against the tinted chip without
+     needing every source file to be transparent. */
+  mix-blend-mode: multiply;
+  transition: transform .22s var(--ease);
+}
+.tile:hover .tile-art { transform: scale(1.06); }
+/* Photographs would be ruined by multiply, so opt out when the file says so. */
+.tile-art[data-photo='true'] { mix-blend-mode: normal; padding: 0; }
 .tile:hover .tile-fig { background: var(--green); color: #fff; }
 
 .tile-name {
@@ -835,6 +850,14 @@ img { max-width: 100%; display: block; }
   object-fit: contain; padding: var(--s3);
   mix-blend-mode: multiply;
 }
+/* Generic class artwork, not a photo of this part. Held back so it does not
+   read as the real thing: smaller, softened, and clearly an icon. */
+.part-photo-generic {
+  padding: 22%;
+  opacity: .45;
+  filter: grayscale(1);
+}
+.part:hover .part-photo-generic { opacity: .6; }
 
 /* ---------- Fitment band ----------
    Four states, colour-coded so the answer is readable before the words are.
