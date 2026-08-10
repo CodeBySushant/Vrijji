@@ -327,46 +327,159 @@ img { max-width: 100%; display: block; }
 }
 
 /* ---------- Hero ---------- */
-.hero { padding-block: var(--s8) var(--s7); position: relative; overflow: hidden; }
-.hero-grid {
-  display: grid; grid-template-columns: 1.05fr .95fr; gap: var(--s7); align-items: start;
+/* ---------- Hero over the photograph ----------
+   The image is bright and empty on the left, which is exactly where the
+   headline goes, so the scrim only reinforces the crop rather than compensating
+   for it. Text sits on near-white, never on the sky or the car. */
+.hero { position: relative; overflow: hidden; }
+.hero-photo {
+  padding-block: clamp(var(--s6), 7vw, var(--s8)) clamp(var(--s6), 7vw, var(--s8));
+  min-height: min(78vh, 660px);
+  display: flex; align-items: center;
 }
+.hero-bg {
+  position: absolute; inset: 0; z-index: 0;
+  background-image: url('/hero-desktop.webp');
+  background-size: cover;
+  /* Right-weighted so the car and peaks stay in frame as the viewport narrows. */
+  background-position: 72% 50%;
+  background-repeat: no-repeat;
+}
+/* Two scrims: a horizontal one to hold the headline, a soft floor so the mode
+   strip and the card edge never sit on bare tarmac. */
+.hero-bg::after {
+  content: '';
+  position: absolute; inset: 0;
+  background:
+    linear-gradient(100deg,
+      rgba(255,255,255,.97) 0%,
+      rgba(255,255,255,.93) 26%,
+      rgba(255,255,255,.72) 44%,
+      rgba(255,255,255,.30) 62%,
+      rgba(255,255,255,.10) 78%),
+    linear-gradient(to top, rgba(255,255,255,.55), transparent 32%);
+}
+.hero-photo > .wrap { position: relative; z-index: 1; width: 100%; }
+
+.hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(380px, .8fr);
+  gap: clamp(var(--s5), 4vw, var(--s7));
+  align-items: center;
+}
+/* No max-width here. `ch` on this element resolves against the body font size,
+   not the heading's, so a 34ch cap clamped the whole column to about 270px and
+   forced the headline into five lines. Each child gets its own measure below. */
+.hero-copy { min-width: 0; }
+
 .hero h1 {
-  font-size: clamp(2.6rem, 6.2vw, 4.4rem);
-  margin: var(--s4) 0 var(--s4);
+  font-size: clamp(2.2rem, 4.2vw, 3.5rem);
+  line-height: 1.04;
+  letter-spacing: -.04em;
+  margin: var(--s3) 0 0;
+  /* Measure set in the heading's own font size, where `ch` means what it says. */
+  max-width: 13ch;
+  text-wrap: balance;
 }
 .hero h1 em { font-style: normal; color: var(--green); }
-.hero p.lede {
-  font-size: var(--t-md); color: var(--ink-2); max-width: 46ch; margin: 0 0 var(--s5);
+
+/* A short rule between headline and lede — a beat, not an ornament. */
+.hero-rule {
+  display: block; width: 52px; height: 3px;
+  background: var(--green); border-radius: 2px;
+  margin: var(--s4) 0 var(--s4);
 }
 
-/* Mode strip — the three logistics options, stated as fact not as a feature list */
-.modes { display: flex; gap: 0; border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; }
+.hero p.lede {
+  font-size: var(--t-md); color: var(--ink-2);
+  max-width: 38ch; margin: 0 0 var(--s5); line-height: 1.6;
+}
+
+/* Mode strip — a white card so it stays legible where the photo brightens. */
+.modes {
+  display: flex; gap: 0;
+  background: rgba(255, 255, 255, .82);
+  backdrop-filter: blur(8px);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  overflow: hidden;
+  max-width: 560px;
+}
 .mode {
-  flex: 1; padding: var(--s3); border-right: 1px solid var(--line);
+  /* Equal shares rather than a 150px basis. The basis plus padding needed
+     546px inside a 520px strip, so the third mode wrapped to its own row. */
+  flex: 1 1 0; min-width: 0;
+  display: flex; align-items: center; gap: 9px;
+  padding: var(--s3) 14px;
+  border-right: 1px solid var(--line);
   transition: background .25s var(--ease);
 }
 .mode:last-child { border-right: 0; }
 .mode:hover { background: var(--green-pale); }
-.mode-name { font-family: var(--display); font-weight: 600; font-size: var(--t-sm); letter-spacing: -.02em; }
-.mode-time { font-family: var(--mono); font-size: var(--t-xs); color: var(--ink-3); margin-top: 2px; }
+.mode-icon { color: var(--green); display: flex; flex: none; }
+.mode-name {
+  display: block;
+  font-family: var(--display); font-weight: 600;
+  font-size: var(--t-sm); letter-spacing: -.02em; line-height: 1.2;
+}
+.mode-time {
+  display: block;
+  font-family: var(--mono); font-size: var(--t-xs);
+  color: var(--ink-3); margin-top: 2px;
+}
 
 /* ---------- Vehicle selector — the plate ---------- */
 .plate {
   background: var(--paper);
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--line);
   border-radius: var(--r-lg);
-  box-shadow: var(--sh-md);
+  /* Lifted properly: it is floating over a photograph, not sitting on paper. */
+  box-shadow: 0 2px 4px rgba(17,17,17,.04), 0 24px 56px -20px rgba(17,17,17,.28);
   overflow: hidden;
 }
-.plate-head {
-  background: var(--ink); color: #fff;
-  padding: var(--s3) var(--s4);
+.plate-top {
   display: flex; align-items: center; justify-content: space-between;
+  gap: var(--s3);
+  padding: var(--s4) var(--s4) var(--s3);
 }
-.plate-head h3 { font-size: var(--t-base); color: #fff; }
-.plate-head span { font-family: var(--mono); font-size: var(--t-xs); color: #7FD4A0; }
-.plate-body { padding: var(--s4); display: grid; gap: var(--s3); }
+.plate-top h3 {
+  font-family: var(--display); font-weight: 700;
+  font-size: var(--t-md); letter-spacing: -.03em;
+}
+.plate-badge {
+  display: inline-flex; align-items: center; gap: 5px;
+  flex: none;
+  font-size: var(--t-xs); font-weight: 600;
+  color: var(--green);
+  background: var(--green-pale);
+  border: 1px solid #C8E4D3;
+  padding: 4px 9px; border-radius: var(--r-full);
+}
+
+.plate-body { padding: 0 var(--s4) var(--s4); display: grid; gap: var(--s3); }
+
+.plate-cta {
+  display: flex; align-items: center; justify-content: center; gap: var(--s2);
+  margin-top: var(--s2);
+}
+.plate-cta-arrow { transition: transform .22s var(--ease); }
+.plate-cta:not(:disabled):hover .plate-cta-arrow { transform: translateX(4px); }
+
+/* WhatsApp is how Nepali customers actually make contact, so the help line is
+   a real link rather than a paragraph of small print. */
+.plate-whatsapp {
+  display: flex; align-items: flex-start; gap: var(--s2);
+  padding: var(--s3);
+  background: var(--green-pale);
+  border-radius: var(--r-md);
+  transition: background .2s var(--ease);
+}
+.plate-whatsapp:hover { background: #DFF1E6; }
+.wa-mark { color: #25D366; flex: none; margin-top: 1px; display: flex; }
+.wa-text {
+  font-size: var(--t-xs); color: var(--ink-2); line-height: 1.5;
+}
+.wa-text strong { color: var(--ink); font-weight: 600; }
 
 .field label {
   display: block;
@@ -718,11 +831,26 @@ ul.socials {
   .cat-grid { grid-template-columns: repeat(2, 1fr); }
   .parts-grid { grid-template-columns: repeat(3, 1fr); }
   .tile-grid { grid-template-columns: repeat(3, 1fr); }
+  .hero-grid { grid-template-columns: 1fr; gap: var(--s6); }
+  .hero-photo { min-height: 0; }
+  .hero h1 { max-width: 18ch; }
+  .plate { max-width: 520px; }
   .ftr-grid { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 720px) {
   .band { padding-block: var(--s7); }
   .parts-grid { grid-template-columns: repeat(2, 1fr); gap: var(--s3); }
+  /* Portrait crop on phones — the landscape frame loses the car entirely. */
+  .hero-bg {
+    background-image: url('/hero-mobile.webp');
+    background-position: 50% 22%;
+  }
+  .hero-bg::after {
+    background:
+      linear-gradient(to bottom, rgba(255,255,255,.95) 0%, rgba(255,255,255,.88) 42%, rgba(255,255,255,.55) 100%);
+  }
+  .modes { max-width: none; flex-wrap: wrap; }
+  .mode { flex: 1 1 46%; }
   .tile-grid { grid-template-columns: repeat(2, 1fr); gap: var(--s3); }
   .modes { flex-direction: column; }
   .mode { border-right: 0; border-bottom: 1px solid var(--line); }

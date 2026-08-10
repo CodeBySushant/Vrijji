@@ -4,6 +4,7 @@ import { api } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import VehicleSelector from '../components/VehicleSelector';
 import CategoryIcon from '../components/CategoryIcon';
+import ModeIcon from '../components/ModeIcon';
 import { PartCard, Reveal } from '../components';
 
 export default function Home() {
@@ -25,21 +26,30 @@ export default function Home() {
 
   return (
     <main>
-      <section className="hero">
+      {/* The photograph carries the promise — Indian parts, Nepali roads — so
+          it is a real background rather than a decorative panel. The image is
+          bright and empty on the left, which is where the headline sits; the
+          scrim below only deepens that, it does not rescue a bad crop. */}
+      <section className="hero hero-photo">
+        <div className="hero-bg" aria-hidden="true" />
         <div className="wrap hero-grid">
-          <div>
+          <div className="hero-copy">
             <span className="eyebrow">{t('hero.eyebrow')}</span>
             <h1>
               {t('hero.title1')}<br />
               {t('hero.title2')} <em>{t('hero.title3')}</em>.
             </h1>
+            <span className="hero-rule" aria-hidden="true" />
             <p className="lede">{t('hero.lede')}</p>
 
             <div className="modes" role="list">
               {modes.map((m) => (
                 <div className="mode" role="listitem" key={m.id}>
-                  <div className="mode-name">{m.name}</div>
-                  <div className="mode-time">{m.time}</div>
+                  <span className="mode-icon"><ModeIcon id={m.id} /></span>
+                  <span>
+                    <span className="mode-name">{m.name}</span>
+                    <span className="mode-time">{m.time}</span>
+                  </span>
                 </div>
               ))}
             </div>
