@@ -560,6 +560,29 @@ img { max-width: 100%; display: block; }
   to   { opacity: 1; transform: none; }
 }
 
+/* ---------- Load more ----------
+   Centred under the grid it controls, with the remaining count on the button so
+   the customer knows whether it is worth pressing. */
+.load-more {
+  display: flex; justify-content: center;
+  margin-top: var(--s5);
+}
+.load-more-lg { margin-bottom: var(--s8); }
+.load-more-count {
+  display: inline-block; margin-left: 8px;
+  font-family: var(--mono); font-size: var(--t-xs);
+  color: var(--ink-3);
+}
+.load-more .btn:hover .load-more-count { color: inherit; }
+
+/* A quieter button for inline use among filter chips, where a full outline
+   would compete with the filters themselves. */
+.btn-quiet {
+  background: transparent; border: 1px dashed var(--line-2);
+  color: var(--ink-2);
+}
+.btn-quiet:hover { border-color: var(--green); color: var(--green); }
+
 /* ---------- Category tiles ---------- */
 .cat-grid {
   display: grid; grid-template-columns: repeat(4, 1fr);
@@ -584,6 +607,29 @@ img { max-width: 100%; display: block; }
 .cat-name { font-family: var(--display); font-weight: 600; font-size: var(--t-md); letter-spacing: -.03em; }
 .cat-blurb { font-size: var(--t-sm); color: var(--ink-2); margin-top: var(--s1); }
 .cat-count { font-family: var(--mono); font-size: var(--t-xs); color: var(--ink-3); }
+
+/* ---------- Load more ----------
+   Centred under the grid it controls, with the remaining count on the button so
+   the customer knows whether it is worth pressing. */
+.load-more {
+  display: flex; justify-content: center;
+  margin-top: var(--s5);
+}
+.load-more-lg { margin-bottom: var(--s8); }
+.load-more-count {
+  display: inline-block; margin-left: 8px;
+  font-family: var(--mono); font-size: var(--t-xs);
+  color: var(--ink-3);
+}
+.load-more .btn:hover .load-more-count { color: inherit; }
+
+/* A quieter button for inline use among filter chips, where a full outline
+   would compete with the filters themselves. */
+.btn-quiet {
+  background: transparent; border: 1px dashed var(--line-2);
+  color: var(--ink-2);
+}
+.btn-quiet:hover { border-color: var(--green); color: var(--green); }
 
 /* ---------- Category tiles ----------
    Icon-led cards. The icon is the scanning cue, the name confirms it, and the

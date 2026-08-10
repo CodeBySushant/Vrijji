@@ -5,6 +5,7 @@ import { useI18n } from '../lib/i18n';
 import VehicleSelector from '../components/VehicleSelector';
 import CategoryIcon from '../components/CategoryIcon';
 import ModeIcon from '../components/ModeIcon';
+import { useProgressive, LoadMore } from '../components/LoadMore';
 import { PartCard, Reveal } from '../components';
 
 export default function Home() {
@@ -16,6 +17,10 @@ export default function Home() {
     api.categories().then(setCats).catch(() => {});
     api.parts({ limit: 8, sort: 'price_asc' }).then((r) => setPopular(r.rows)).catch(() => {});
   }, []);
+
+  // Eight is two full rows on desktop and enough to show the range without
+  // burying the sections below.
+  const shownCats = useProgressive(cats, 8);
 
   const steps = [
     [t('home.step1'), t('home.step1b')],
@@ -73,7 +78,7 @@ export default function Home() {
 
           <Reveal delay={80}>
             <div className="tile-grid">
-              {cats.map((c) => (
+              {shownCats.items.map((c) => (
                 <Link key={c.id} to={'/parts?category=' + c.id} className="tile">
                   <span className="tile-fig"><CategoryIcon id={c.id} name={c.name} /></span>
                   <span className="tile-name">{tCat(c)}</span>
@@ -86,6 +91,7 @@ export default function Home() {
                 </Link>
               ))}
             </div>
+            <LoadMore control={shownCats} />
           </Reveal>
         </div>
       </section>

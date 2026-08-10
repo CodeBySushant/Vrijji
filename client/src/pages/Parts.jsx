@@ -4,6 +4,7 @@ import { api } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { PartCard } from '../components';
 import { readVehicle } from '../components/VehicleSelector';
+import { useProgressive, LoadMore } from '../components/LoadMore';
 
 export default function Parts() {
   const { t, tCat, tCatBlurb } = useI18n();
@@ -21,6 +22,11 @@ export default function Parts() {
   // rather than decorative.
   const configurationId = vehicle?.configurationId || '';
   const activeCat = cats.find((c) => c.id === category) || null;
+
+  // 34 category chips wrapped to five rows and pushed the results off screen.
+  const shownCats = useProgressive(cats, 7);
+  // Results come back a page at a time; reveal them a screenful at a time.
+  const shownRows = useProgressive(data.rows, 12);
 
   useEffect(() => {
     setLoading(true);
@@ -60,11 +66,23 @@ export default function Parts() {
         <div className="row" style={{ flexWrap: 'wrap' }}>
           <button className={'btn ' + (category ? 'btn-ghost' : 'btn-dark')}
                   onClick={() => setParam('category', '')}>{t('list.allBtn')}</button>
-          {cats.map((c) => (
+          {shownCats.items.map((c) => (
             <button key={c.id}
                     className={'btn ' + (category === c.id ? 'btn-dark' : 'btn-ghost')}
                     onClick={() => setParam('category', c.id)}>{tCat(c)}</button>
           ))}
+          {/* Inline so the chips and their control read as one group. */}
+          {shownCats.hasMore && (
+            <button type="button" className="btn btn-quiet"
+                    onClick={shownCats.all}>
+              {t('list.moreCategories')} <span className="load-more-count">{shownCats.remaining}</span>
+            </button>
+          )}
+          {shownCats.canCollapse && (
+            <button type="button" className="btn btn-quiet" onClick={shownCats.reset}>
+              {t('common.showLess')}
+            </button>
+          )}
         </div>
         <div className="field" style={{ minWidth: 190 }}>
           <select value={sort} onChange={(e) => setParam('sort', e.target.value)}
@@ -86,9 +104,10 @@ export default function Parts() {
       ) : (
         <>
           <p className="mono dim" style={{ fontSize: 'var(--t-xs)' }}>{data.total} {t('list.count')}</p>
-          <div className="parts-grid" style={{ marginBottom: 'var(--s8)' }}>
-            {data.rows.map((p) => <PartCard key={p.slug} part={p} />)}
+          <div className="parts-grid">
+            {shownRows.items.map((p) => <PartCard key={p.slug} part={p} />)}
           </div>
+          <LoadMore control={shownRows} className="load-more-lg" />
         </>
       )}
     </main>
