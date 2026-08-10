@@ -60,24 +60,40 @@ export default function Product() {
     setTimeout(() => setAdded(false), 2200);
   };
 
+  // Every row is filtered on a real value. Without that this table printed
+  // "null days" and an estimated weight presented as fact.
   const spec = [
     [t('pdp.brand'), part.brand],
-    [t('pdp.category'), tCat(part.category)],
-    [t('pdp.weight'), part.weightKg ? part.weightKg + ' kg' : t('pdp.confirming')],
-    [t('pdp.avail'), part.etaDays + ' ' + t('pdp.availVal')],
-    [t('pdp.partNo'), t('pdp.partNoVal')],
-  ];
+    [t('pdp.category'), part.categoryName || tCat(part.category)],
+    [
+      t('pdp.weight'),
+      part.weightKg
+        ? part.weightKg + ' kg' + (part.weightIsEstimated ? ' ' + t('pdp.estimated') : '')
+        : t('pdp.confirming'),
+    ],
+    // Delivery estimate comes from a seller offer; without one there is nothing
+    // honest to print.
+    part.etaDays != null ? [t('pdp.avail'), part.etaDays + ' ' + t('pdp.availVal')] : null,
+    // The supplier publishes a public part number only sometimes, and §17.3 is
+    // still unresolved, so show it when it exists and say nothing when it does not.
+    part.partNumber ? [t('pdp.partNo'), part.partNumber] : null,
+  ].filter(Boolean);
 
   return (
     <main className="wrap">
       <div className="crumbs">
-        <Link to="/">{t('common.home')}</Link> / <Link to={'/parts?category=' + part.category}>{tCat(part.category)}</Link> / {tPart(part.name)}
+        <Link to="/">{t('common.home')}</Link> / <Link to={'/parts?category=' + part.category}>
+          {/* The supplier gives us the category name on the part itself, so use
+              it. Translating the raw id printed "4037" — the same fault as the
+              old cat.NNNN labels, in a spot I missed. */}
+          {part.categoryName || tCat(part.category)}
+        </Link> / {tPart(part.name)}
       </div>
 
       <div className="pdp-grid">
         <div>
           <div className="part-fig" style={{ borderRadius: 'var(--r-lg)', border: '1px solid var(--line)', aspectRatio: '16/10' }}>
-            <PartGlyph category={part.category} size={180} />
+            <PartGlyph category={part.category} name={part.className || part.name} size={180} />
           </div>
 
           <div style={{ marginTop: 'var(--s6)' }}>
