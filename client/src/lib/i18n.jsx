@@ -132,11 +132,13 @@ const en = {
 
   'r.goods': 'Parts', 'r.freight': 'Shipping to Nepal', 'r.insurance': 'Insurance',
   'r.duty': 'Customs duty', 'r.vat': 'VAT', 'r.margin': 'Service fee',
+  'r.excise': 'Excise duty', 'r.greenTax': 'Green tax',
+  'r.serviceSurcharge': 'Remote area delivery',
   'co.blockHeavy': '{part} is over the {limit}kg limit for this service',
   'co.blockRestricted': '{part} cannot travel this way — dangerous goods rules',
   'r.rounding': 'Rounding',
   'r.total': 'You pay', 'r.pending': 'not yet applied',
-  'r.note': 'Converted from the Indian price at 1.60 NPR to the rupee. Shipping, customs duty and VAT are not charged on this order yet — when they are, every one of them will appear on this list before you confirm.',
+  'r.note': 'Converted from the Indian price at 1.60 NPR to the rupee. Shipping, customs duty, excise, green tax and VAT are not charged on this order yet — when they are, every one of them will appear on this list before you confirm.',
 
   'cart.title': 'Your cart',
   'cart.emptyTitle': 'Your cart is empty',
@@ -353,11 +355,13 @@ const ne = {
 
   'r.goods': 'पार्ट्स', 'r.freight': 'नेपालसम्म ढुवानी', 'r.insurance': 'बीमा',
   'r.duty': 'भन्सार शुल्क', 'r.vat': 'भ्याट', 'r.margin': 'सेवा शुल्क',
+  'r.excise': 'अन्तःशुल्क', 'r.greenTax': 'हरित कर',
+  'r.serviceSurcharge': 'दुर्गम क्षेत्र डेलिभरी',
   'co.blockHeavy': '{part} यो सेवाको {limit} के.जी. सीमाभन्दा बढी छ',
   'co.blockRestricted': '{part} यसरी पठाउन मिल्दैन — खतरनाक सामान नियम',
   'r.rounding': 'राउन्डिङ',
   'r.total': 'तिर्नुपर्ने', 'r.pending': 'अहिले लागू छैन',
-  'r.note': 'भारतीय मूल्यबाट १ रुपैयाँ = १.६० नेरु का दरले परिवर्तन गरिएको। यो अर्डरमा ढुवानी, भन्सार र भ्याट अहिले लिइएको छैन — जब लिइन्छ, पुष्टि गर्नुअघि यही सूचीमा हरेक शुल्क देखिनेछ।',
+  'r.note': 'भारतीय मूल्यबाट १ रुपैयाँ = १.६० नेरु का दरले परिवर्तन गरिएको। यो अर्डरमा ढुवानी, भन्सार, अन्तःशुल्क, हरित कर र भ्याट अहिले लिइएको छैन — जब लिइन्छ, पुष्टि गर्नुअघि यही सूचीमा हरेक शुल्क देखिनेछ।',
 
   'cart.title': 'तपाईंको कार्ट',
   'cart.emptyTitle': 'कार्ट खाली छ',
