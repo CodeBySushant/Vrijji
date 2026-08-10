@@ -24,6 +24,8 @@ const en = {
 
   'stock.unknown': 'Availability on request',
   'part.priceOnRequest': 'Price on request',
+  'pdp.askPrice': 'Price on request',
+  'pdp.askPriceCta': 'Ask us for a price on WhatsApp',
   'pdp.fitYesTitle': 'Fits your vehicle',
   'pdp.fitYearTitle': 'Check the year',
   'pdp.fitYearBody': 'This part suits your model but a different year. Listed for:',
@@ -242,6 +244,8 @@ const ne = {
 
   'stock.unknown': 'उपलब्धता सोध्नुहोस्',
   'part.priceOnRequest': 'मूल्य सोध्नुहोस्',
+  'pdp.askPrice': 'मूल्य सोध्नुहोस्',
+  'pdp.askPriceCta': 'WhatsApp मा मूल्य सोध्नुहोस्',
   'pdp.fitYesTitle': 'तपाईंको गाडीमा मिल्छ',
   'pdp.fitYearTitle': 'वर्ष जाँच्नुहोस्',
   'pdp.fitYearBody': 'यो पार्ट तपाईंको मोडेलमा मिल्छ तर अर्को वर्षको लागि। सूचीबद्ध:',

@@ -39,7 +39,20 @@ export default function Product() {
   if (!part) return <main className="wrap"><p className="dim mono" style={{ padding: 'var(--s8) 0' }}>{t('common.loading')}</p></main>;
 
   const s = stock(part.stock);
-  const soldOut = part.stock <= 0;
+  // `null` means the supplier published no stock figure, not zero — and
+  // `null <= 0` is true in JavaScript, which disabled Add to cart on every
+  // boodmo part. Only a real number at or below zero is sold out.
+  //
+  // Unknown availability is orderable by design: Vrijji buys to order, and the
+  // two-leg model already handles a supplier stockout through
+  // PARTIALLY_PROCURED (§8) rather than by refusing the sale up front.
+  const soldOut = typeof part.stock === 'number' && part.stock <= 0;
+
+  // A part the supplier publishes no price for cannot be quoted, so checkout
+  // would refuse it with a 409 after the customer had already filled in an
+  // address. Better to say so here and offer the WhatsApp route instead.
+  const unpriced = part.priceNpr == null;
+  const cannotBuy = soldOut || unpriced;
 
   const add = () => {
     cart.add(part, qty);
@@ -100,13 +113,26 @@ export default function Product() {
           <div className={'stock ' + s.cls} style={{ marginBottom: 'var(--s4)' }}>{s.text}</div>
 
           <div style={{ fontFamily: 'var(--mono)', fontSize: '2rem', fontWeight: 500, letterSpacing: '-.02em' }}>
-            {npr(quote ? quote.total : part.priceNpr * qty)}
+            {unpriced
+              ? <span style={{ fontSize: 'var(--t-md)', fontFamily: 'var(--body)', color: 'var(--ink-3)' }}>
+                  {t('part.priceOnRequest')}
+                </span>
+              : npr(quote ? quote.total : part.priceNpr * qty)}
           </div>
           <button onClick={() => setOpen((o) => !o)} className="mono breakdown-toggle" aria-expanded={open}>
             {open ? t('pdp.hideBreakdown') : t('pdp.showBreakdown')}
           </button>
 
-          {open && <div style={{ marginTop: 'var(--s3)' }}><Receipt quote={quote} /></div>}
+          {open && !unpriced && <div style={{ marginTop: 'var(--s3)' }}><Receipt quote={quote} /></div>}
+
+          {unpriced && (
+            <a className="btn btn-ghost btn-block" style={{ marginTop: 'var(--s3)' }}
+               href={'https://wa.me/9779800000000?text=' + encodeURIComponent(
+                 `Price request: ${part.name}${part.partNumber ? ' (' + part.partNumber + ')' : ''}`)}
+               target="_blank" rel="noreferrer noopener">
+              {t('pdp.askPriceCta')}
+            </a>
+          )}
 
           <div className="row" style={{ marginTop: 'var(--s5)', alignItems: 'flex-end' }}>
             <div className="field" style={{ width: 104 }}>
@@ -115,13 +141,16 @@ export default function Product() {
                 {[1, 2, 3, 4, 5, 6].map((n) => <option key={n} value={n}>{n}</option>)}
               </select>
             </div>
-            <button className="btn btn-primary btn-lg" style={{ flex: 1 }} disabled={soldOut} onClick={add}>
-              {soldOut ? t('stock.out') : added ? t('pdp.added') : t('pdp.add')}
+            <button className="btn btn-primary btn-lg" style={{ flex: 1 }}
+                    disabled={cannotBuy} onClick={add}>
+              {soldOut ? t('stock.out')
+                : unpriced ? t('pdp.askPrice')
+                : added ? t('pdp.added') : t('pdp.add')}
             </button>
           </div>
 
           <button className="btn btn-dark btn-block btn-lg" style={{ marginTop: 'var(--s2)' }}
-                  disabled={soldOut} onClick={() => { cart.add(part, qty); nav('/checkout'); }}>
+                  disabled={cannotBuy} onClick={() => { cart.add(part, qty); nav('/checkout'); }}>
             {t('pdp.buy')}
           </button>
 
