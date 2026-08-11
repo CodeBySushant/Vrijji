@@ -4,6 +4,7 @@ import { api } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import VehicleSelector from '../components/VehicleSelector';
 import CategoryArt from '../components/CategoryArt';
+import { readVehicle } from '../components/VehicleSelector';
 import ModeIcon from '../components/ModeIcon';
 import { useProgressive, LoadMore } from '../components/LoadMore';
 import { PartCard, Reveal } from '../components';
@@ -13,10 +14,43 @@ export default function Home() {
   const [cats, setCats] = useState([]);
   const [popular, setPopular] = useState([]);
 
+  const vehicle = readVehicle();
+
   useEffect(() => {
-    api.categories().then(setCats).catch(() => {});
-    api.parts({ limit: 8, sort: 'price_asc' }).then((r) => setPopular(r.rows)).catch(() => {});
-  }, []);
+    let cancelled = false;
+
+    api.categories().then((rows) => {
+      if (cancelled) return;
+      setCats(rows);
+
+      /* The supplier's part listing requires at least one filter — an
+       * unfiltered request returns nothing, which left this section as a
+       * heading with an empty grid under it. The mock catalogue answered the
+       * same call with everything, so it went unnoticed.
+       *
+       * Until there is real order history to rank by, the honest proxy is a
+       * routine-maintenance category: filters and brake parts are what a
+       * workshop actually reorders. Scoped to the customer's vehicle when one
+       * is set, so the section is useful rather than decorative. */
+      const preferred = ['filter', 'brake', 'maintenance', 'service'];
+      const pick =
+        rows.find((c) => preferred.some((w) => c.name.toLowerCase().includes(w))) || rows[0];
+      if (!pick) return;
+
+      api
+        .parts({
+          category: pick.id,
+          configurationId: vehicle?.configurationId || '',
+          limit: 8,
+          sort: 'price_asc',
+        })
+        .then((r) => { if (!cancelled) setPopular(r.rows || []); })
+        .catch(() => {});
+    }).catch(() => {});
+
+    return () => { cancelled = true; };
+    // The vehicle only changes through a full navigation, so this is stable.
+  }, [vehicle?.configurationId]);
 
   // Eight is two full rows on desktop and enough to show the range without
   // burying the sections below.
@@ -113,6 +147,7 @@ export default function Home() {
         </div>
       </section>
 
+      {popular.length > 0 && (
       <section className="band-sm">
         <div className="wrap">
           <Reveal>
@@ -128,6 +163,7 @@ export default function Home() {
           </Reveal>
         </div>
       </section>
+      )}
 
       <section className="band-sm" style={{ background: 'var(--paper-2)' }}>
         <div className="wrap">
