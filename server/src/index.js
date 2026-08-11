@@ -1,4 +1,6 @@
 require('dotenv').config();
+const path = require('path');
+const fs = require('fs');
 const express = require('express');
 const cors = require('cors');
 const cookieParser = require('cookie-parser');
@@ -30,6 +32,40 @@ app.use('/api/geo', require('./routes/geo'));
 app.use('/api/orders', require('./routes/orders'));
 app.use('/api/admin', require('./routes/admin'));
 
+/* ---- Serving the built client ----
+ *
+ * In development Vite serves the app and proxies /api here. In production there
+ * is no Vite, and nothing was serving the React build at all — the API would
+ * come up and the site would be a 404. One Node process now serves both, which
+ * also means one port to expose and no CORS between them.
+ *
+ * Mounted after every /api route so it can never shadow one, and before the
+ * 404 handler so unknown paths still reach the SPA.
+ */
+const CLIENT_DIST = process.env.CLIENT_DIST || path.join(__dirname, '..', '..', 'client', 'dist');
+
+if (fs.existsSync(path.join(CLIENT_DIST, 'index.html'))) {
+  // Hashed assets are immutable; index.html must never be cached or a deploy
+  // leaves people on the old bundle.
+  app.use(express.static(CLIENT_DIST, {
+    index: false,
+    setHeaders(res, filePath) {
+      if (/\/assets\//.test(filePath)) {
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      }
+    },
+  }));
+
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/api/')) return next();
+    res.set('Cache-Control', 'no-cache');
+    res.sendFile(path.join(CLIENT_DIST, 'index.html'));
+  });
+  console.log('client: serving build from', CLIENT_DIST);
+} else {
+  console.log('client: no build found at', CLIENT_DIST, '(fine in development)');
+}
+
 app.use((req, res) => res.status(404).json({ error: 'Route not found' }));
 app.use((err, req, res, next) => {
   // A malformed JSON body is the caller's problem, not a server fault, and
@@ -58,6 +94,36 @@ process.on('uncaughtException', (err) => {
   console.error('UNCAUGHT EXCEPTION — shutting down:', err);
   process.exit(1);
 });
+
+/* Things that fail silently in production and are miserable to diagnose, so
+ * they are checked at boot instead. */
+if (process.env.NODE_ENV === 'production') {
+  const problems = [];
+  if (!process.env.JWT_SECRET || process.env.JWT_SECRET === 'dev-only-change-me') {
+    problems.push('JWT_SECRET is unset or still the development default');
+  }
+  if (!process.env.ADMIN_KEY || process.env.ADMIN_KEY === 'vrijji-dev') {
+    problems.push('ADMIN_KEY is unset or still the development default');
+  }
+  if (process.env.SEED_DEMO_ORDERS === 'true') {
+    problems.push('SEED_DEMO_ORDERS is true — demo orders would be created in production');
+  }
+  if (!process.env.CLIENT_ORIGIN) {
+    problems.push('CLIENT_ORIGIN is unset — set it to your https:// domain');
+  }
+  if (problems.length) {
+    console.error('\nREFUSING TO START IN PRODUCTION:');
+    problems.forEach((p) => console.error('  - ' + p));
+    console.error('\nFix these in .env and start again.\n');
+    process.exit(1);
+  }
+  // Session cookies are set `secure` in production, so they are simply not
+  // stored over plain HTTP and sign-in fails with no visible error.
+  if (!/^https:/.test(process.env.CLIENT_ORIGIN)) {
+    console.warn('WARNING: CLIENT_ORIGIN is not https. Sign-in cookies are marked');
+    console.warn('secure in production and browsers will discard them over http.');
+  }
+}
 
 const port = process.env.PORT || 4000;
 
