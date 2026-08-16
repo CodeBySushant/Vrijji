@@ -276,6 +276,45 @@ function unitWeightKg(part) {
   });
 }
 
+/**
+ * The only modes that exist. Single source of truth — routes, the admin panel
+ * and the engine all read this, so the list cannot drift between them.
+ *
+ * Both routes used to take `mode` straight from req.body, and the only
+ * allowlist lived in the admin panel, which protects nothing public. An
+ * unrecognised string sailed through carriageBlock (`modes[mode]` undefined ->
+ * `return null` -> allowed) and a battery could be ordered by "SEA".
+ */
+const CARRIAGE_MODES = Object.freeze(['AIR', 'COURIER', 'ROAD']);
+
+/**
+ * The caller named a mode that does not exist. A 400: their request is wrong,
+ * not our server.
+ */
+class InvalidModeError extends Error {
+  constructor(mode) {
+    super(`Unknown delivery mode ${JSON.stringify(mode)}`);
+    this.name = 'InvalidModeError';
+    this.mode = mode;
+    this.allowed = [...CARRIAGE_MODES];
+    this.statusCode = 400;
+  }
+}
+
+/**
+ * Fail closed on an unrecognised mode.
+ *
+ * Enforced in the engine rather than only in the two routes we know about: the
+ * next caller would otherwise be unprotected, which is the same reasoning that
+ * put the tariff guard here instead of in the checkout handler. An unknown mode
+ * is the case where we know least about what the shipment is doing, so it can
+ * never resolve to "allowed".
+ */
+function assertMode(mode) {
+  if (!CARRIAGE_MODES.includes(mode)) throw new InvalidModeError(mode);
+  return mode;
+}
+
 const MARGIN_BASES = ['landed', 'goods'];
 
 /**
@@ -334,10 +373,18 @@ function isUsableHs(hs) {
  * Returns the first blocking reason — one clear sentence beats a list.
  */
 function carriageBlock(lines, mode) {
+  // Before anything else, including the enabled check: an unknown mode must
+  // never reach the "allowed" return below.
+  assertMode(mode);
+
   const c = settings.carriage;
   if (!c?.enabled) return null;
+
   const rules = c.modes?.[mode];
-  if (!rules) return null;
+  // A real mode with no rules table is a broken settings shape, not a free pass.
+  if (!rules) {
+    throw new PricingConfigError(`carriage.modes.${mode} is missing; refusing to assume it is unrestricted`);
+  }
 
   const restricted = (rules.forbidHsPrefixes || []).length > 0;
 
@@ -386,7 +433,7 @@ function carriageBlock(lines, mode) {
 
 /** Every mode with whether it can carry this cart. */
 function carriageOptions(lines) {
-  return ['AIR', 'COURIER', 'ROAD'].map((mode) => {
+  return CARRIAGE_MODES.map((mode) => {
     const block = carriageBlock(lines, mode);
     return { mode, allowed: !block, block };
   });
@@ -491,7 +538,9 @@ function chargeableWeight(part, qty, mode) {
   const actual = unitWeightKg(part) * qty;
   let volumetric = 0;
   if (part.dims) {
-    const d = f.modes[mode]?.volumetricDivisor || 5000;
+    // `??` not `||`: a mode deliberately configured with divisor 0 must not be
+    // silently rewritten to 5000.
+    const d = f.modes[mode]?.volumetricDivisor ?? 5000;
     volumetric = ((part.dims.l * part.dims.w * part.dims.h) / d) * qty;
   }
   return Math.max(actual, volumetric) * f.weightBuffer;
@@ -505,6 +554,10 @@ function chargeableWeight(part, qty, mode) {
  */
 function priceOrder(lines, mode = 'ROAD') {
   const s = settings;
+
+  // Before any money is computed. A quote for a mode that does not exist is a
+  // bad request, and pricing one would legitimise it.
+  assertMode(mode);
 
   // Refuse loudly rather than quietly quoting zero.
   const unpriced = lines.filter((l) => !hasPrice(l.part));
@@ -575,8 +628,13 @@ function priceOrder(lines, mode = 'ROAD') {
 
   let freightNpr = 0;
   if (s.freight.enabled) {
-    const kg = lines.reduce((sum, l) => sum + chargeableWeight(l.part, l.qty, mode), 0);
     const m = s.freight.modes[mode];
+    // The mode is valid, so a missing rate table is a broken settings shape.
+    // Reading .ratePerKg off undefined would 500 with a TypeError instead.
+    if (!m) {
+      throw new PricingConfigError(`freight.modes.${mode} is missing; cannot price this shipment`);
+    }
+    const kg = lines.reduce((sum, l) => sum + chargeableWeight(l.part, l.qty, mode), 0);
     freightNpr = Math.max(kg * m.ratePerKg, m.minCharge);
   }
 
@@ -801,6 +859,8 @@ module.exports = {
   ModeNotAllowedError,
   UnpricedPartError,
   PricingConfigError,
+  InvalidModeError,
+  CARRIAGE_MODES,
   getSettings,
   updateSettings,
   replaceSettings,

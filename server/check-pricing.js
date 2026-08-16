@@ -17,7 +17,7 @@ const assert = require('assert');
 const {
   priceOrder, priceUnit, carriageBlock, carriageOptions,
   updateSettings, replaceSettings, getSettings,
-  UnpricedPartError, PricingConfigError, DEFAULTS,
+  UnpricedPartError, PricingConfigError, InvalidModeError, CARRIAGE_MODES, DEFAULTS,
 } = require('./src/pricing');
 
 let passed = 0;
@@ -804,6 +804,109 @@ check('every mock catalogue part still has an air/courier verdict', () => {
   const noHs = PARTS.filter((p) => String(p.hsCategory || '').replace(/\D/g, '').length < 6);
   assert.strictEqual(noHs.length, 0,
     `${noHs.length} catalogue parts would be blocked from air and courier`);
+});
+
+console.log('\nMode validation — fail closed\n');
+
+const DG = { slug: 'batt', name: 'Battery 12V 65Ah', priceInr: 8900, hsCategory: '85071000', weightKg: 14 };
+const dgLines = [{ part: DG, qty: 1 }];
+
+/* Every shape a mode can arrive in from req.body. Both public routes read it
+ * straight off the JSON body, so all of these were reachable unauthenticated. */
+const BAD_MODES = ['SEA', 'sea', 'AIRCARGO', 'Air', 'air', '', ' ROAD', 'ROAD ',
+  null, 0, 1, 'ROAD,AIR', [], {}, ['ROAD'], { mode: 'ROAD' }, true, NaN];
+
+check('carriageBlock refuses every unknown mode instead of allowing it', () => {
+  for (const m of BAD_MODES) {
+    assert.throws(() => carriageBlock(dgLines, m), (e) => e instanceof InvalidModeError,
+      `mode ${JSON.stringify(m)} did not fail closed`);
+  }
+});
+
+check('priceOrder refuses every unknown mode', () => {
+  for (const m of BAD_MODES) {
+    assert.throws(() => priceOrder(dgLines, m), (e) => e instanceof InvalidModeError,
+      `mode ${JSON.stringify(m)} was priced`);
+  }
+});
+
+check('EXPLOIT: a battery cannot be smuggled onto an undefined mode', () => {
+  // The whole point. Blocked on the modes that exist...
+  assert.ok(carriageBlock(dgLines, 'AIR'), 'battery must not fly');
+  assert.ok(carriageBlock(dgLines, 'COURIER'), 'battery must not go by courier');
+  // ...and not quietly allowed on one that does not.
+  for (const m of ['SEA', 'sea', 'AIRCARGO', '']) {
+    assert.throws(() => carriageBlock(dgLines, m), InvalidModeError,
+      `battery reached carriage via mode ${JSON.stringify(m)}`);
+    assert.throws(() => priceOrder(dgLines, m), InvalidModeError,
+      `battery was priced via mode ${JSON.stringify(m)}`);
+  }
+});
+
+check('the three real modes still work', () => {
+  for (const m of CARRIAGE_MODES) {
+    assert.doesNotThrow(() => carriageBlock([{ part: part(), qty: 1 }], m));
+    assert.strictEqual(priceOrder([{ part: part(), qty: 1 }], m).total, 1600);
+  }
+  assert.deepStrictEqual([...CARRIAGE_MODES], ['AIR', 'COURIER', 'ROAD']);
+});
+
+check('the default mode is still ROAD', () => {
+  assert.strictEqual(priceOrder([{ part: part(), qty: 1 }]).mode, 'ROAD');
+});
+
+check('InvalidModeError is a 400 and names the allowed set', () => {
+  try {
+    priceOrder(dgLines, 'SEA');
+    assert.fail('expected a throw');
+  } catch (err) {
+    assert.strictEqual(err.statusCode, 400, 'must be a client error, not a 500');
+    assert.deepStrictEqual(err.allowed, ['AIR', 'COURIER', 'ROAD']);
+    assert.match(err.message, /SEA/);
+  }
+});
+
+check('mode is validated before carriage.enabled is consulted', () => {
+  updateSettings({ carriage: { enabled: false } });
+  // Carriage checks off must not become a way to pass an unknown mode.
+  assert.throws(() => carriageBlock(dgLines, 'SEA'), InvalidModeError);
+  assert.strictEqual(carriageBlock(dgLines, 'AIR'), null);
+});
+
+check('a real mode with no rules table fails closed, not open', () => {
+  const s = structuredClone(getSettings());
+  delete s.carriage.modes.AIR;
+  replaceSettings(s);
+  assert.throws(() => carriageBlock(dgLines, 'AIR'), (e) => e instanceof PricingConfigError,
+    'a missing rules table must not read as unrestricted');
+});
+
+check('a real mode with no freight rates raises config, not TypeError', () => {
+  const s = structuredClone(getSettings());
+  s.freight.enabled = true;
+  delete s.freight.modes.ROAD;
+  replaceSettings(s);
+  assert.throws(() => priceOrder([{ part: part(), qty: 1 }], 'ROAD'),
+    (e) => e instanceof PricingConfigError && !(e instanceof TypeError));
+});
+
+check('volumetricDivisor 0 is honoured, not silently 5000', () => {
+  const s = structuredClone(getSettings());
+  s.freight.enabled = true;
+  s.freight.modes.AIR = { ratePerKg: 1, minCharge: 0, volumetricDivisor: 0 };
+  replaceSettings(s);
+  const dims = { part: { ...part(), weightKg: 1, dims: { l: 10, w: 10, h: 10 } }, qty: 1 };
+  // A divisor of 0 makes volumetric weight Infinity; with `||` it would have
+  // quietly become 5000 and produced a small finite number instead.
+  assert.strictEqual(priceOrder([dims], 'AIR').freightNpr, Infinity);
+});
+
+check('admin and the engine read the same allowlist', () => {
+  const admin = require('fs').readFileSync('./src/routes/admin.js', 'utf8');
+  assert.ok(admin.includes('CARRIAGE_MODES.includes(mode)'),
+    'admin.js should use the exported allowlist, not its own literal');
+  assert.ok(!/\['AIR', 'COURIER', 'ROAD'\]/.test(admin),
+    'admin.js still has a hardcoded mode list that can drift');
 });
 
 console.log();
