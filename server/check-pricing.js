@@ -15,7 +15,7 @@
 
 const assert = require('assert');
 const {
-  priceOrder, updateSettings, UnpricedPartError, DEFAULTS,
+  priceOrder, updateSettings, UnpricedPartError, PricingConfigError, DEFAULTS,
 } = require('./src/pricing');
 
 let passed = 0;
@@ -387,6 +387,57 @@ check('mixed-GST cart is apportioned on net, not gross, shares', () => {
   assert.ok(r.lines[0].lineNpr > r.lines[1].lineNpr,
     `expected the 5% line to be dearer: ${r.lines[0].lineNpr} vs ${r.lines[1].lineNpr}`);
   assert.strictEqual(round2(r.lines[0].lineNpr / r.lines[1].lineNpr), 1.22);
+});
+
+console.log('\nmargin.base is a validated enum\n');
+
+check('base landed and base goods both price', () => {
+  tableSetup(false, 'landed');
+  assert.ok(priceOrder(one(tablePart), 'ROAD').total > 0);
+  tableSetup(false, 'goods');
+  assert.ok(priceOrder(one(tablePart), 'ROAD').total > 0);
+});
+
+/* The hazard: `base === 'goods' ? goods : landed` makes every unrecognised
+ * value mean landed. settingsStore.load() replaces the margin block wholesale,
+ * so a row saved before `base` existed yields undefined — and the deployment
+ * would change margin base with nobody choosing it. */
+check('TRAP: base undefined must not quietly price as landed', () => {
+  tableSetup(false, 'landed');
+  const m = { ...structuredClone(DEFAULTS.margin), enabled: true, defaultRate: 0.10 };
+  delete m.base;
+  updateSettings({ margin: m });
+
+  const landed = (() => { tableSetup(false, 'landed'); return priceOrder(one(tablePart), 'AIR').total; })();
+  tableSetup(false, 'landed');
+  updateSettings({ margin: m });
+  try {
+    const got = priceOrder(one(tablePart), 'AIR').total;
+    throw new assert.AssertionError({
+      message: `expected PricingConfigError, but it priced at ${got}`
+        + (got === landed ? ' — silently the landed base' : ''),
+    });
+  } catch (err) {
+    assert.strictEqual(err.name, 'PricingConfigError', err.message);
+    assert.strictEqual(err.statusCode, 500);
+  }
+});
+
+check('TRAP: an unrecognised base string is refused, not treated as landed', () => {
+  tableSetup(false, 'cost-plus');
+  assert.throws(() => priceOrder(one(tablePart), 'ROAD'), (e) => e instanceof PricingConfigError);
+});
+
+check('base null is refused', () => {
+  tableSetup(false, null);
+  assert.throws(() => priceOrder(one(tablePart), 'ROAD'), (e) => e instanceof PricingConfigError);
+});
+
+check('an invalid base is inert while margin is disabled', () => {
+  tableSetup(false, 'landed');
+  updateSettings({ margin: { ...structuredClone(DEFAULTS.margin), enabled: false, base: 'nonsense' } });
+  // Nothing is being earned, so nothing should break.
+  assert.ok(priceOrder(one(tablePart), 'ROAD').total > 0);
 });
 
 console.log('\nWeight fallback\n');

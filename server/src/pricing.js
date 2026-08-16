@@ -206,6 +206,39 @@ function unitWeightKg(part) {
   });
 }
 
+const MARGIN_BASES = ['landed', 'goods'];
+
+/**
+ * A deployment is misconfigured in a way that would silently change money.
+ * Not a 409 like the guards below — nobody's cart is wrong, the settings are.
+ */
+class PricingConfigError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'PricingConfigError';
+    this.statusCode = 500;
+  }
+}
+
+/**
+ * Which cost the margin is taken on, validated rather than assumed.
+ *
+ * `base === 'goods' ? goods : landed` would make every unrecognised value —
+ * including `undefined` — silently mean 'landed'. `undefined` is exactly what a
+ * settings row saved before `base` existed produces, so a live deployment could
+ * change its margin base with nobody choosing it. Two accepted values; anything
+ * else is a configuration error, not a quiet third behaviour.
+ */
+function marginBaseName() {
+  const b = settings.margin?.base;
+  if (MARGIN_BASES.includes(b)) return b;
+  throw new PricingConfigError(
+    `margin.base must be one of ${MARGIN_BASES.map((x) => `'${x}'`).join(' or ')}, got `
+    + `${JSON.stringify(b)}. A settings row saved before 'base' existed will produce`
+    + ' undefined here; set it explicitly rather than letting it default.'
+  );
+}
+
 class UnpricedPartError extends Error {
   constructor(parts) {
     super('Some items have no price and cannot be ordered');
@@ -438,6 +471,11 @@ function priceOrder(lines, mode = 'ROAD') {
    * The two differ, so the settings carry `exciseOnCif` and `vatOnCif` to match
    * his behaviour exactly once he decides which is right — see §16.
    */
+  /* Validated once, before the loop, and only when it can move money: an
+   * invalid base on a disabled margin stage is inert and must not take the
+   * site down. */
+  const marginBase = s.margin.enabled ? marginBaseName() : null;
+
   const totalGoods = goodsNpr || 1;
   let dutyNpr = 0;
   let exciseNpr = 0;
@@ -474,8 +512,9 @@ function priceOrder(lines, mode = 'ROAD') {
      */
     const lineLanded = lineCif + customs + excise + green;
     const marginRate = s.margin.byCategory[l.part.category] ?? s.margin.defaultRate;
-    const marginBase = s.margin.base === 'goods' ? lineGoods : lineLanded;
-    const margin = s.margin.enabled ? marginBase * marginRate : 0;
+    const margin = s.margin.enabled
+      ? (marginBase === 'goods' ? lineGoods : lineLanded) * marginRate
+      : 0;
 
     dutyNpr += customs;
     exciseNpr += excise;
@@ -614,6 +653,7 @@ module.exports = {
   advanceFor,
   ModeNotAllowedError,
   UnpricedPartError,
+  PricingConfigError,
   getSettings,
   updateSettings,
   DEFAULTS,
