@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(node check-pricing.js)",
+      "Bash(echo \"EXIT=$?\")"
+    ]
+  }
+}

@@ -8,7 +8,7 @@
 // the panel stays usable in a demo. The admin UI reads `persisted` to say so.
 
 const { prisma, hasDb } = require('../db');
-const { getSettings, updateSettings, DEFAULTS } = require('../pricing');
+const { getSettings, updateSettings, replaceSettings, DEFAULTS } = require('../pricing');
 
 // One row per top-level key, matching the shape seed.js already writes.
 const KEYS = Object.keys(DEFAULTS);
@@ -25,6 +25,9 @@ async function load() {
       // Prisma gives JSON columns back already parsed.
       if (row.value !== null && row.value !== undefined) patch[row.key] = row.value;
     }
+    // updateSettings merges one level deep, so a row saved before a key existed
+    // — `duty` without `requireTariff`, say — keeps the code default for it
+    // rather than resurrecting it as undefined.
     updateSettings(patch);
     return { loaded: true, keys: Object.keys(patch).length };
   } catch (e) {
@@ -58,7 +61,9 @@ async function save(patch) {
 
 /** Drop every saved override and go back to the values in pricing.js. */
 async function reset() {
-  updateSettings(structuredClone(DEFAULTS));
+  // Replace, not merge: updateSettings now merges one level deep, which would
+  // leave a stale key inside a block surviving the reset meant to remove it.
+  replaceSettings(DEFAULTS);
   if (hasDb) {
     try { await prisma.setting.deleteMany({ where: { key: { in: KEYS } } }); }
     catch { /* leaving stale rows is harmless — load() only reads known keys */ }

@@ -37,6 +37,10 @@ logs/
 coverage/
 .nyc_output/
 
+# ---- Claude Code personal settings ----
+# settings.json is shared and tracked; the .local one is per-developer.
+.claude/settings.local.json
+
 # ---- Editors ----
 .vscode/*
 !.vscode/extensions.json

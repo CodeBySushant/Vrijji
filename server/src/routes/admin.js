@@ -5,7 +5,7 @@ const { opsStore } = require('../store/opsStore');
 const { partCacheStore } = require('../store/partCacheStore');
 const { auditStore } = require('../store/auditStore');
 const { geoStore } = require('../store/geoStore');
-const { getSettings, DEFAULTS } = require('../pricing');
+const { getSettings, DEFAULTS, CARRIAGE_MODES } = require('../pricing');
 const settingsStore = require('../store/settingsStore');
 const { requireAdmin, COOKIE, SECRET } = require('../middleware/requireAdmin');
 const geo = require('../data/nepalGeo');
@@ -125,7 +125,7 @@ router.get('/stats', async (req, res, next) => {
       series.push({ day, count: orders.filter((o) => o.placedAt.slice(0, 10) === day).length });
     }
 
-    const byMode = ['AIR', 'COURIER', 'ROAD'].map((mode) => ({
+    const byMode = CARRIAGE_MODES.map((mode) => ({
       mode,
       count: orders.filter((o) => o.logisticsMode === mode).length,
     }));
@@ -365,7 +365,7 @@ router.get('/shipments', async (req, res, next) => {
 router.post('/shipments', async (req, res, next) => {
   try {
     const { mode, orderNos } = req.body || {};
-    if (!['AIR', 'COURIER', 'ROAD'].includes(mode)) {
+    if (!CARRIAGE_MODES.includes(mode)) {
       return res.status(400).json({ error: 'Pick a logistics mode' });
     }
     if (!Array.isArray(orderNos) || !orderNos.length) {

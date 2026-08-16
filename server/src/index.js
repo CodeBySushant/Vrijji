@@ -76,6 +76,19 @@ app.use((err, req, res, next) => {
       detail: err.message,
     });
   }
+  /* Errors that carry a 4xx statusCode are verdicts about the request —
+   * InvalidModeError, UnpricedPartError — and the caller needs to see which one
+   * and why. Anything else stays a generic 500: a server fault must not leak
+   * internals, and PricingConfigError in particular names our settings shape. */
+  const status = Number(err?.statusCode);
+  if (Number.isInteger(status) && status >= 400 && status < 500) {
+    const body = { error: err.message };
+    if (err.allowed) body.allowed = err.allowed;
+    if (err.parts) body.parts = err.parts;
+    if (err.block) body.block = err.block;
+    return res.status(status).json(body);
+  }
+
   console.error(err);
   res.status(500).json({ error: 'Something broke on our side. Try again.' });
 });

@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vrijji — Landed Cost Calculator</title>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#171a21; --panel2:#1e222b; --line:#2a2f3a;
+    --ink:#e7eaf0; --ink2:#9aa4b6; --ink3:#6b7488;
+    --acc:#4f9cf9; --acc2:#1d6fd0;
+    --goods:#4f9cf9; --freight:#f2a03d; --duty:#e0644f; --excise:#c96fd8; --green:#3fb98a; --vat:#7a86f5; --margin:#4dcfd9;
+    --warn:#f0b429; --bad:#e0644f; --ok:#3fb98a;
+    --r:10px;
+  }
+  @media (prefers-color-scheme: light){
+    :root{ --bg:#f6f7f9; --panel:#fff; --panel2:#f1f3f7; --line:#e2e6ee;
+           --ink:#1a1f2b; --ink2:#5a6478; --ink3:#8b94a6; }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    -webkit-font-smoothing:antialiased}
+  .wrap{max-width:1180px;margin:0 auto;padding:20px 16px 60px}
+  header{margin-bottom:18px}
+  h1{font-size:19px;margin:0 0 4px;letter-spacing:-.01em}
+  .sub{color:var(--ink2);font-size:12.5px}
+  .sub code{background:var(--panel2);padding:1px 5px;border-radius:4px;font-size:11.5px}
+  .grid{display:grid;grid-template-columns:330px 1fr;gap:16px;align-items:start}
+  @media(max-width:900px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px 15px;margin-bottom:14px}
+  .card h2{font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:var(--ink2);margin:0 0 12px;font-weight:600}
+  label{display:block;font-size:12px;color:var(--ink2);margin:10px 0 4px}
+  label:first-of-type{margin-top:0}
+  input[type=text],input[type=number],select{
+    width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--ink);
+    border-radius:7px;padding:8px 9px;font:inherit;font-size:13.5px}
+  input:focus,select:focus{outline:none;border-color:var(--acc)}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+  .row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:9px}
+  .seg{display:grid;grid-template-columns:repeat(3,1fr);gap:0;border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-top:4px}
+  .seg button{background:var(--panel2);border:0;border-right:1px solid var(--line);color:var(--ink2);
+    padding:9px 4px;font:inherit;font-size:12.5px;cursor:pointer;transition:.12s}
+  .seg button:last-child{border-right:0}
+  .seg button.on{background:var(--acc);color:#fff;font-weight:600}
+  .seg button.blocked{color:var(--bad);text-decoration:line-through;cursor:not-allowed;opacity:.55}
+  .chk{display:flex;gap:9px;align-items:flex-start;margin:9px 0;cursor:pointer}
+  .chk input{margin:2px 0 0;accent-color:var(--acc);flex:0 0 auto}
+  .chk span{font-size:12.5px;color:var(--ink)}
+  .chk em{display:block;font-style:normal;color:var(--ink3);font-size:11.5px;margin-top:1px}
+  details{margin-top:10px;border-top:1px solid var(--line);padding-top:10px}
+  summary{cursor:pointer;font-size:12px;color:var(--ink2);text-transform:uppercase;letter-spacing:.06em;font-weight:600}
+  table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+  th,td{text-align:right;padding:7px 6px;border-bottom:1px solid var(--line);font-size:13px}
+  th:first-child,td:first-child{text-align:left}
+  thead th{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--ink3);font-weight:600;border-bottom-color:var(--line)}
+  tr.step td{color:var(--ink)}
+  tr.off td{color:var(--ink3)}
+  tr.sub-t td{font-weight:600;background:var(--panel2)}
+  tr.total td{font-weight:700;font-size:15px;border-top:2px solid var(--acc);border-bottom:0;padding-top:10px}
+  .dot{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:7px;vertical-align:middle}
+  .muted{color:var(--ink3);font-size:11.5px}
+  .formula{color:var(--ink3);font-size:11px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+  .cards3{display:grid;grid-template-columns:repeat(3,1fr);gap:11px}
+  @media(max-width:640px){.cards3{grid-template-columns:1fr}}
+  .kpi{background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:11px 12px}
+  .kpi .k{font-size:11px;color:var(--ink3);text-transform:uppercase;letter-spacing:.05em}
+  .kpi .v{font-size:20px;font-weight:700;margin-top:3px;letter-spacing:-.02em}
+  .kpi .n{font-size:11.5px;color:var(--ink2);margin-top:2px}
+  .kpi.hi{border-color:var(--acc)}
+  .bar{display:flex;height:26px;border-radius:6px;overflow:hidden;margin:12px 0 8px;background:var(--panel2)}
+  .bar div{transition:width .18s}
+  .legend{display:flex;flex-wrap:wrap;gap:10px 16px;font-size:11.5px;color:var(--ink2)}
+  .flag{display:flex;gap:9px;padding:9px 11px;border-radius:8px;margin-bottom:8px;font-size:12.5px;line-height:1.45;align-items:flex-start}
+  .flag.warn{background:rgba(240,180,41,.11);border:1px solid rgba(240,180,41,.32)}
+  .flag.bad{background:rgba(224,100,79,.11);border:1px solid rgba(224,100,79,.32)}
+  .flag.ok{background:rgba(63,185,138,.10);border:1px solid rgba(63,185,138,.28)}
+  .flag b{font-weight:600}
+  .flag .ic{flex:0 0 auto;font-weight:700}
+  .pill{display:inline-block;padding:1.5px 7px;border-radius:20px;font-size:11px;font-weight:600;letter-spacing:.02em}
+  .pill.std{background:rgba(79,156,249,.18);color:#7db4fb}
+  .pill.bulk{background:rgba(242,160,61,.18);color:#f2a03d}
+  .pill.haz{background:rgba(224,100,79,.18);color:#e0644f}
+  .pill.est{background:rgba(240,180,41,.16);color:#f0b429}
+  .pill.ok{background:rgba(63,185,138,.16);color:#3fb98a}
+  .note{font-size:11.5px;color:var(--ink3);margin-top:9px;line-height:1.5}
+  .hsres{max-height:250px;overflow:auto;margin-top:9px}
+  .hsres table{font-size:12px}
+  .hsres th,.hsres td{padding:4px 5px}
+  .hsres tbody tr{cursor:pointer}
+  .hsres tbody tr:hover{background:var(--panel2)}
+  .hsres .empty{color:var(--ink3);font-size:12px;padding:8px 2px}
+  .assumed{color:var(--warn);font-weight:600}
+  .pctgrid input{width:100%;text-align:right;padding:5px 6px;font-size:12.5px}
+  .pctgrid td,.pctgrid th{padding:4px 4px}
+  .pctgrid td:first-child{font-weight:600;font-size:12px}
+  .pctgrid tr.on td:first-child{color:var(--acc)}
+  .cmp td.d-up{color:var(--bad)} .cmp td.d-dn{color:var(--ok)}
+  footer{margin-top:26px;padding-top:14px;border-top:1px solid var(--line);color:var(--ink3);font-size:11.5px;line-height:1.6}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>Vrijji — landed cost calculator</h1>
+  <div class="sub">Mirrors <code>server/src/pricing.js</code> at <code>71ee24c</code>, using the FY&nbsp;2083/84 tariff in <code>server/src/data/nepalTariff.js</code> and the estimator in <code>partWeights.js</code>. Change anything on the left; the cascade re-runs.</div>
+</header>
+
+<div class="grid">
+  <!-- ══════════ INPUTS ══════════ -->
+  <div>
+    <div class="card">
+      <h2>The order</h2>
+      <label>Boodmo price (INR, per unit)</label>
+      <input type="number" id="price" value="100" min="0" step="0.01">
+
+      <label>HS / HSN code <span class="muted" id="hsInfo"></span></label>
+      <input type="text" id="hsn" value="87083000" placeholder="8 or 6 digits">
+
+      <div class="row2">
+        <div>
+          <label>Indian GST %</label>
+          <input type="number" id="gst" value="18" min="0" step="0.5">
+        </div>
+        <div>
+          <label>Quantity</label>
+          <input type="number" id="qty" value="1" min="1" step="1">
+        </div>
+      </div>
+
+      <label>Part name <span class="muted">(drives the weight estimate)</span></label>
+      <input type="text" id="pname" value="Brake Disc" placeholder="e.g. Oil Filter">
+
+      <div class="row2">
+        <div>
+          <label>Weight kg / unit</label>
+          <input type="number" id="wkg" value="" placeholder="auto" min="0" step="0.01">
+        </div>
+        <div>
+          <label>Est. source</label>
+          <input type="text" id="wsrc" value="" readonly>
+        </div>
+      </div>
+
+      <label>Delivery mode</label>
+      <div class="seg" id="modeSeg">
+        <button data-m="ROAD" class="on">Normal<br><span class="muted">10–15 d</span></button>
+        <button data-m="COURIER">Courier<br><span class="muted">5–7 d</span></button>
+        <button data-m="AIR">Air<br><span class="muted">3–5 d</span></button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Two open decisions</h2>
+      <label class="chk"><input type="checkbox" id="fixGst" checked>
+        <span>Back out Indian GST<em>÷ (1 + gst/100) before anything else. Not in the code today — the Indian tax is currently carried into the Nepali customs base and taxed again.</em></span></label>
+      <label class="chk"><input type="checkbox" id="fixMargin" checked>
+        <span>Margin on landed cost<em>Code today takes margin on goods value only. Your rule is 10% after all direct cost.</em></span></label>
+      <label>Freight model</label>
+      <select id="fmodel">
+        <option value="kg">Per kg — rate × chargeable weight</option>
+        <option value="pct" selected>% of goods value — by HS freight class</option>
+      </select>
+      <label class="chk" style="margin-top:10px"><input type="checkbox" id="useFallback" checked>
+        <span>Assume HS 8708 when no match<em>Unmatched code falls back to 20% customs / 0 excise / 0 green / 13% VAT. Flagged loudly wherever it applies. Untick to see which parts genuinely have no rate.</em></span></label>
+    </div>
+
+    <div class="card" id="pctCard">
+      <h2>Freight % by class &amp; mode</h2>
+      <table class="pctgrid"><thead><tr><th>Class</th><th>Normal</th><th>Courier</th><th>Air</th></tr></thead>
+      <tbody id="pctBody"></tbody></table>
+      <div class="note">Applied to net goods value. Courier is 2× normal and air 3× normal on the rates you supplied. Blank means no rate — it charges nothing and warns, rather than quietly assuming zero.</div>
+    </div>
+
+    <div class="card">
+      <h2>HS lookup</h2>
+      <label>Type any prefix — 87, 8708, 870830</label>
+      <input type="text" id="hsq" placeholder="e.g. 8421" autocomplete="off">
+      <div id="hsResults" class="hsres"></div>
+      <div class="note" id="hsCoverage"></div>
+    </div>
+
+    <div class="card">
+      <h2>Rates</h2>
+      <div class="row2">
+        <div><label>FX (NPR per INR)</label><input type="number" id="fx" value="1.6" step="0.01"></div>
+        <div><label>Gross profit %</label><input type="number" id="gp" value="10" step="0.5"></div>
+      </div>
+
+      <details open>
+        <summary>Freight per mode</summary>
+        <label>Normal transport — NPR/kg · min NPR</label>
+        <div class="row2"><input type="number" id="rROAD" value="0" step="1"><input type="number" id="mROAD" value="0" step="1"></div>
+        <label>Fast courier — NPR/kg · min NPR</label>
+        <div class="row2"><input type="number" id="rCOURIER" value="0" step="1"><input type="number" id="mCOURIER" value="0" step="1"></div>
+        <label>Air cargo — NPR/kg · min NPR</label>
+        <div class="row2"><input type="number" id="rAIR" value="420" step="1"><input type="number" id="mAIR" value="1200" step="1"></div>
+        <label>Packaging buffer × <span class="muted">(weightBuffer)</span></label>
+        <input type="number" id="buffer" value="1.15" step="0.01">
+      </details>
+
+      <details>
+        <summary>Stage switches &amp; bases</summary>
+        <label class="chk"><input type="checkbox" id="eFreight" checked><span>Freight</span></label>
+        <label class="chk"><input type="checkbox" id="eIns"><span>Insurance <em id="insLbl">1% of goods</em></span></label>
+        <label class="chk"><input type="checkbox" id="eDuty" checked><span>Customs duty</span></label>
+        <label class="chk"><input type="checkbox" id="eExcise" checked><span>Excise</span></label>
+        <label class="chk"><input type="checkbox" id="eGreen" checked><span>Green tax</span></label>
+        <label class="chk"><input type="checkbox" id="eVat" checked><span>VAT</span></label>
+        <label class="chk"><input type="checkbox" id="eMargin" checked><span>Margin</span></label>
+        <label class="chk"><input type="checkbox" id="exOnCif" checked><span>Excise on CIF <em>off = on goods + customs</em></span></label>
+        <label class="chk"><input type="checkbox" id="vatOnCif" checked><span>VAT on CIF <em>off = on goods + customs + excise</em></span></label>
+        <label>Rounding step (NPR)</label>
+        <input type="number" id="rounding" value="10" step="1">
+      </details>
+    </div>
+  </div>
+
+  <!-- ══════════ RESULTS ══════════ -->
+  <div>
+    <div id="flags"></div>
+
+    <div class="card">
+      <h2>What the customer pays</h2>
+      <div class="cards3">
+        <div class="kpi"><div class="k">Live site today</div><div class="v" id="kToday">—</div><div class="n">all stages off · price × FX</div></div>
+        <div class="kpi"><div class="k">As coded, stages on</div><div class="v" id="kCoded">—</div><div class="n" id="kCodedN">no GST back-out</div></div>
+        <div class="kpi hi"><div class="k">With both fixes</div><div class="v" id="kFixed">—</div><div class="n" id="kFixedN">—</div></div>
+      </div>
+      <div class="bar" id="bar"></div>
+      <div class="legend" id="legend"></div>
+    </div>
+
+    <div class="card">
+      <h2>The cascade — step by step</h2>
+      <table id="casc"><thead><tr>
+        <th>Step</th><th>Basis</th><th>Rate</th><th>Amount NPR</th><th>Running NPR</th>
+      </tr></thead><tbody></tbody></table>
+      <div class="note" id="cascNote"></div>
+    </div>
+
+    <div class="card">
+      <h2>Margin &amp; mode comparison</h2>
+      <table class="cmp" id="modes"><thead><tr>
+        <th>Mode</th><th>Chargeable kg</th><th>Freight NPR</th><th>Customer pays</th><th>Your GP</th><th>vs normal</th>
+      </tr></thead><tbody></tbody></table>
+      <div class="note">Freight changes the customs base, so upgrading the mode raises duty as well as shipping. Both are included above.</div>
+    </div>
+  </div>
+</div>
+
+<footer>
+  Rates: customs / excise / green / VAT come from <b>nepalTariff.js</b> (FY 2083/84, SAARC column) — the <b>complete</b> schedule, all 1,596 lines, embedded in this file.
+  An unmatched code falls back to the HS 8708 line and is labelled <span class="assumed">ASSUMED</span> everywhere it appears; untick the fallback to see which codes have no rate at all.
+  Air 420 NPR/kg &amp; min 1,200 are the <b>test</b> figures from the repo — courier and normal transport have <b>no rate on file</b> and default to zero until you enter your forwarder's.
+  Weights are estimates from <b>partWeights.js</b>; boodmo publishes none.
+  Whether boodmo's price is GST-inclusive is <b>unconfirmed</b> — every number here scales with that.
+  Nothing is computed client-side in production: this page is a modelling tool, the server stays the single source of truth.
+</footer>
+</div>
+
+<script>
+const TARIFF = {"270111":{"customs":5,"excise":0,"green":0,"vat":13},"270112":{"customs":5,"excise":0,"green":0,"vat":13},"270119":{"customs":5,"excise":0,"green":0,"vat":13},"270120":{"customs":5,"excise":50,"green":0,"vat":13},"270210":{"customs":5,"excise":0,"green":0,"vat":13},"270220":{"customs":5,"excise":0,"green":0,"vat":13},"270300":{"customs":5,"excise":0,"green":0,"vat":13},"270400":{"customs":5,"excise":50,"green":0,"vat":13},"270500":{"customs":5,"excise":0,"green":0,"vat":13},"270600":{"customs":5,"excise":0,"green":0,"vat":13},"270710":{"customs":5,"excise":0,"green":0,"vat":13},"270720":{"customs":5,"excise":0,"green":0,"vat":13},"270730":{"customs":5,"excise":0,"green":0,"vat":13},"270740":{"customs":5,"excise":0,"green":0,"vat":13},"270750":{"customs":5,"excise":0,"green":0,"vat":13},"270791":{"customs":5,"excise":0,"green":0,"vat":13},"270799":{"customs":5,"excise":0,"green":0,"vat":13},"270810":{"customs":7.25,"excise":0,"green":0,"vat":13},"270820":{"customs":7.25,"excise":0,"green":0,"vat":13},"270900":{"customs":6,"excise":0,"green":0,"vat":13},"271019":{"customs":15,"excise":5,"green":0,"vat":13},"271020":{"customs":30,"excise":1,"green":1,"vat":13},"271091":{"customs":11.25,"excise":1,"green":1,"vat":13},"271099":{"customs":11.25,"excise":1,"green":1,"vat":13},"271111":{"customs":10,"excise":0,"green":0,"vat":13},"271112":{"customs":14,"excise":0,"green":0,"vat":13},"271113":{"customs":14,"excise":0,"green":0,"vat":13},"271114":{"customs":14,"excise":0,"green":0,"vat":13},"271119":{"customs":5,"excise":0,"green":0,"vat":13},"271121":{"customs":10,"excise":0,"green":0,"vat":13},"271129":{"customs":14,"excise":0,"green":0,"vat":13},"271210":{"customs":6,"excise":0,"green":0,"vat":13},"271220":{"customs":6,"excise":0,"green":0,"vat":13},"271290":{"customs":6,"excise":0,"green":0,"vat":13},"271311":{"customs":5,"excise":50,"green":0,"vat":13},"271312":{"customs":5,"excise":0,"green":0,"vat":13},"271320":{"customs":7.25,"excise":0,"green":0,"vat":13},"271390":{"customs":7.25,"excise":0,"green":0,"vat":13},"271410":{"customs":7.25,"excise":0,"green":0,"vat":13},"271490":{"customs":7.25,"excise":0,"green":0,"vat":13},"271500":{"customs":7.25,"excise":0,"green":0,"vat":13},"271600":{"customs":20,"excise":5,"green":0,"vat":13},"390110":{"customs":6,"excise":0,"green":0,"vat":13},"390120":{"customs":6,"excise":0,"green":0,"vat":13},"390130":{"customs":6,"excise":0,"green":0,"vat":13},"390140":{"customs":6,"excise":0,"green":0,"vat":13},"390190":{"customs":6,"excise":0,"green":0,"vat":13},"390210":{"customs":6,"excise":0,"green":0,"vat":13},"390220":{"customs":6,"excise":0,"green":0,"vat":13},"390230":{"customs":6,"excise":0,"green":0,"vat":13},"390290":{"customs":6,"excise":0,"green":0,"vat":13},"390311":{"customs":6,"excise":0,"green":0,"vat":13},"390319":{"customs":6,"excise":0,"green":0,"vat":13},"390320":{"customs":6,"excise":0,"green":0,"vat":13},"390330":{"customs":6,"excise":0,"green":0,"vat":13},"390390":{"customs":6,"excise":0,"green":0,"vat":13},"390410":{"customs":6,"excise":0,"green":0,"vat":13},"390421":{"customs":6,"excise":0,"green":0,"vat":13},"390422":{"customs":6,"excise":0,"green":0,"vat":13},"390430":{"customs":6,"excise":0,"green":0,"vat":13},"390440":{"customs":6,"excise":0,"green":0,"vat":13},"390450":{"customs":6,"excise":0,"green":0,"vat":13},"390461":{"customs":6,"excise":0,"green":0,"vat":13},"390469":{"customs":6,"excise":0,"green":0,"vat":13},"390490":{"customs":6,"excise":0,"green":0,"vat":13},"390512":{"customs":6,"excise":0,"green":0,"vat":13},"390519":{"customs":6,"excise":0,"green":0,"vat":13},"390521":{"customs":6,"excise":0,"green":0,"vat":13},"390529":{"customs":6,"excise":0,"green":0,"vat":13},"390530":{"customs":6,"excise":0,"green":0,"vat":13},"390591":{"customs":6,"excise":0,"green":0,"vat":13},"390599":{"customs":6,"excise":0,"green":0,"vat":13},"390610":{"customs":6,"excise":0,"green":0,"vat":13},"390690":{"customs":6,"excise":0,"green":0,"vat":13},"390710":{"customs":6,"excise":0,"green":0,"vat":13},"390721":{"customs":6,"excise":0,"green":0,"vat":13},"390729":{"customs":6,"excise":0,"green":0,"vat":13},"390730":{"customs":6,"excise":0,"green":0,"vat":13},"390740":{"customs":6,"excise":0,"green":0,"vat":13},"390750":{"customs":6,"excise":0,"green":0,"vat":13},"390761":{"customs":6,"excise":0,"green":0,"vat":13},"390769":{"customs":6,"excise":0,"green":0,"vat":13},"390770":{"customs":6,"excise":0,"green":0,"vat":13},"390791":{"customs":6,"excise":0,"green":0,"vat":13},"390799":{"customs":6,"excise":0,"green":0,"vat":13},"390810":{"customs":6,"excise":0,"green":0,"vat":13},"390890":{"customs":6,"excise":0,"green":0,"vat":13},"390910":{"customs":6,"excise":0,"green":0,"vat":13},"390920":{"customs":6,"excise":0,"green":0,"vat":13},"390931":{"customs":6,"excise":0,"green":0,"vat":13},"390939":{"customs":6,"excise":0,"green":0,"vat":13},"390940":{"customs":6,"excise":0,"green":0,"vat":13},"390950":{"customs":6,"excise":0,"green":0,"vat":13},"391000":{"customs":6,"excise":0,"green":0,"vat":13},"391110":{"customs":6,"excise":0,"green":0,"vat":13},"391120":{"customs":6,"excise":0,"green":0,"vat":13},"391190":{"customs":6,"excise":0,"green":0,"vat":13},"391211":{"customs":6,"excise":0,"green":0,"vat":13},"391212":{"customs":6,"excise":0,"green":0,"vat":13},"391220":{"customs":6,"excise":0,"green":0,"vat":13},"391231":{"customs":5,"excise":0,"green":0,"vat":13},"391239":{"customs":6,"excise":0,"green":0,"vat":13},"391290":{"customs":6,"excise":0,"green":0,"vat":13},"391310":{"customs":6,"excise":0,"green":0,"vat":13},"391390":{"customs":6,"excise":0,"green":0,"vat":13},"391400":{"customs":6,"excise":0,"green":0,"vat":13},"391510":{"customs":11.25,"excise":0,"green":0,"vat":13},"391520":{"customs":11.25,"excise":0,"green":0,"vat":13},"391530":{"customs":11.25,"excise":0,"green":0,"vat":13},"391590":{"customs":11.25,"excise":0,"green":0,"vat":13},"391610":{"customs":30,"excise":5,"green":0,"vat":13},"391620":{"customs":30,"excise":5,"green":0,"vat":13},"391690":{"customs":30,"excise":5,"green":0,"vat":13},"391710":{"customs":30,"excise":5,"green":0,"vat":13},"391721":{"customs":30,"excise":5,"green":0,"vat":13},"391722":{"customs":30,"excise":5,"green":0,"vat":13},"391723":{"customs":30,"excise":5,"green":0,"vat":13},"391729":{"customs":30,"excise":5,"green":0,"vat":13},"391731":{"customs":30,"excise":5,"green":0,"vat":13},"391732":{"customs":30,"excise":5,"green":0,"vat":13},"391733":{"customs":30,"excise":5,"green":0,"vat":13},"391739":{"customs":30,"excise":5,"green":0,"vat":13},"391740":{"customs":30,"excise":5,"green":0,"vat":13},"391810":{"customs":30,"excise":10,"green":0,"vat":13},"391890":{"customs":30,"excise":10,"green":0,"vat":13},"391910":{"customs":30,"excise":0,"green":0,"vat":13},"391990":{"customs":40,"excise":0,"green":0,"vat":13},"392010":{"customs":30,"excise":5,"green":0,"vat":13},"392020":{"customs":30,"excise":5,"green":0,"vat":13},"392030":{"customs":30,"excise":5,"green":0,"vat":13},"392043":{"customs":30,"excise":5,"green":0,"vat":13},"392049":{"customs":30,"excise":5,"green":0,"vat":13},"392051":{"customs":30,"excise":5,"green":0,"vat":13},"392059":{"customs":30,"excise":5,"green":0,"vat":13},"392061":{"customs":30,"excise":5,"green":0,"vat":13},"392062":{"customs":30,"excise":5,"green":0,"vat":13},"392063":{"customs":30,"excise":5,"green":0,"vat":13},"392069":{"customs":30,"excise":5,"green":0,"vat":13},"392071":{"customs":30,"excise":5,"green":0,"vat":13},"392073":{"customs":30,"excise":5,"green":0,"vat":13},"392079":{"customs":30,"excise":5,"green":0,"vat":13},"392091":{"customs":30,"excise":5,"green":0,"vat":13},"392092":{"customs":30,"excise":5,"green":0,"vat":13},"392093":{"customs":30,"excise":5,"green":0,"vat":13},"392094":{"customs":30,"excise":5,"green":0,"vat":13},"392099":{"customs":30,"excise":5,"green":0,"vat":13},"392111":{"customs":30,"excise":5,"green":0,"vat":13},"392112":{"customs":30,"excise":5,"green":0,"vat":13},"392113":{"customs":30,"excise":5,"green":0,"vat":13},"392114":{"customs":30,"excise":5,"green":0,"vat":13},"392119":{"customs":30,"excise":5,"green":0,"vat":13},"392190":{"customs":30,"excise":5,"green":0,"vat":13},"392210":{"customs":30,"excise":5,"green":0,"vat":13},"392220":{"customs":30,"excise":5,"green":0,"vat":13},"392290":{"customs":30,"excise":5,"green":0,"vat":13},"392310":{"customs":15,"excise":5,"green":0,"vat":13},"392321":{"customs":30,"excise":5,"green":0,"vat":13},"392329":{"customs":30,"excise":5,"green":0,"vat":13},"392330":{"customs":20,"excise":5,"green":0,"vat":13},"392340":{"customs":9,"excise":0,"green":0,"vat":13},"392350":{"customs":20,"excise":5,"green":0,"vat":13},"392390":{"customs":5,"excise":5,"green":0,"vat":13},"392410":{"customs":15,"excise":5,"green":0,"vat":13},"392490":{"customs":30,"excise":0,"green":0,"vat":13},"392510":{"customs":30,"excise":5,"green":0,"vat":13},"392520":{"customs":30,"excise":5,"green":0,"vat":13},"392530":{"customs":30,"excise":5,"green":0,"vat":13},"392590":{"customs":30,"excise":5,"green":0,"vat":13},"392610":{"customs":30,"excise":5,"green":0,"vat":13},"392620":{"customs":5,"excise":0,"green":0,"vat":13},"392630":{"customs":30,"excise":5,"green":0,"vat":13},"392640":{"customs":30,"excise":5,"green":0,"vat":13},"392690":{"customs":20,"excise":5,"green":0,"vat":13},"400110":{"customs":5,"excise":0,"green":0,"vat":13},"400121":{"customs":5,"excise":0,"green":0,"vat":13},"400122":{"customs":5,"excise":0,"green":0,"vat":13},"400129":{"customs":5,"excise":0,"green":0,"vat":13},"400130":{"customs":5,"excise":0,"green":0,"vat":13},"400211":{"customs":5,"excise":0,"green":0,"vat":13},"400219":{"customs":5,"excise":0,"green":0,"vat":13},"400220":{"customs":5,"excise":0,"green":0,"vat":13},"400231":{"customs":5,"excise":0,"green":0,"vat":13},"400239":{"customs":5,"excise":0,"green":0,"vat":13},"400241":{"customs":5,"excise":0,"green":0,"vat":13},"400249":{"customs":5,"excise":0,"green":0,"vat":13},"400251":{"customs":5,"excise":0,"green":0,"vat":13},"400259":{"customs":5,"excise":0,"green":0,"vat":13},"400260":{"customs":5,"excise":0,"green":0,"vat":13},"400270":{"customs":5,"excise":0,"green":0,"vat":13},"400280":{"customs":5,"excise":0,"green":0,"vat":13},"400291":{"customs":5,"excise":0,"green":0,"vat":13},"400299":{"customs":5,"excise":0,"green":0,"vat":13},"400300":{"customs":5,"excise":0,"green":0,"vat":13},"400400":{"customs":5,"excise":0,"green":0,"vat":13},"400510":{"customs":5,"excise":0,"green":0,"vat":13},"400520":{"customs":5,"excise":0,"green":0,"vat":13},"400591":{"customs":5,"excise":0,"green":0,"vat":13},"400599":{"customs":5,"excise":0,"green":0,"vat":13},"400610":{"customs":5,"excise":0,"green":0,"vat":13},"400690":{"customs":5,"excise":0,"green":0,"vat":13},"400700":{"customs":5,"excise":0,"green":0,"vat":13},"400811":{"customs":5,"excise":0,"green":0,"vat":13},"400819":{"customs":5,"excise":0,"green":0,"vat":13},"400821":{"customs":5,"excise":0,"green":0,"vat":13},"400829":{"customs":5,"excise":0,"green":0,"vat":13},"400911":{"customs":7.25,"excise":0,"green":0,"vat":13},"400912":{"customs":7.25,"excise":0,"green":0,"vat":13},"400921":{"customs":7.25,"excise":0,"green":0,"vat":13},"400922":{"customs":7.25,"excise":0,"green":0,"vat":13},"400931":{"customs":7.25,"excise":0,"green":0,"vat":13},"400932":{"customs":7.25,"excise":0,"green":0,"vat":13},"400941":{"customs":7.25,"excise":0,"green":0,"vat":13},"400942":{"customs":7.25,"excise":0,"green":0,"vat":13},"401011":{"customs":5,"excise":0,"green":0,"vat":13},"401012":{"customs":5,"excise":0,"green":0,"vat":13},"401019":{"customs":5,"excise":0,"green":0,"vat":13},"401031":{"customs":5,"excise":0,"green":0,"vat":13},"401032":{"customs":5,"excise":0,"green":0,"vat":13},"401033":{"customs":5,"excise":0,"green":0,"vat":13},"401034":{"customs":5,"excise":0,"green":0,"vat":13},"401035":{"customs":5,"excise":0,"green":0,"vat":13},"401036":{"customs":5,"excise":0,"green":0,"vat":13},"401039":{"customs":5,"excise":0,"green":0,"vat":13},"401110":{"customs":20,"excise":0,"green":0,"vat":13},"401120":{"customs":20,"excise":0,"green":0,"vat":13},"401130":{"customs":9.5,"excise":0,"green":0,"vat":13},"401140":{"customs":20,"excise":0,"green":0,"vat":13},"401150":{"customs":6,"excise":0,"green":0,"vat":13},"401170":{"customs":15,"excise":0,"green":0,"vat":13},"401180":{"customs":20,"excise":0,"green":0,"vat":13},"401190":{"customs":20,"excise":0,"green":0,"vat":13},"401211":{"customs":20,"excise":0,"green":0,"vat":13},"401212":{"customs":20,"excise":0,"green":0,"vat":13},"401213":{"customs":9.5,"excise":0,"green":0,"vat":13},"401219":{"customs":15,"excise":0,"green":0,"vat":13},"401220":{"customs":10,"excise":0,"green":0,"vat":13},"401290":{"customs":20,"excise":0,"green":0,"vat":13},"401310":{"customs":20,"excise":0,"green":0,"vat":13},"401320":{"customs":6,"excise":0,"green":0,"vat":13},"401390":{"customs":15,"excise":0,"green":0,"vat":13},"401410":{"customs":5,"excise":0,"green":0,"vat":13},"401490":{"customs":5,"excise":0,"green":0,"vat":13},"401512":{"customs":5,"excise":0,"green":0,"vat":13},"401519":{"customs":7.25,"excise":0,"green":0,"vat":13},"401590":{"customs":7.25,"excise":0,"green":0,"vat":13},"401610":{"customs":10,"excise":0,"green":0,"vat":13},"401691":{"customs":7.25,"excise":0,"green":0,"vat":13},"401692":{"customs":6,"excise":0,"green":0,"vat":13},"401693":{"customs":7.25,"excise":0,"green":0,"vat":13},"401694":{"customs":6,"excise":0,"green":0,"vat":13},"401695":{"customs":7.25,"excise":0,"green":0,"vat":13},"401699":{"customs":6,"excise":0,"green":0,"vat":13},"401700":{"customs":7.25,"excise":0,"green":0,"vat":13},"680100":{"customs":6,"excise":0,"green":0,"vat":13},"680210":{"customs":30,"excise":15,"green":15,"vat":13},"680221":{"customs":30,"excise":15,"green":15,"vat":13},"680223":{"customs":30,"excise":15,"green":15,"vat":13},"680229":{"customs":30,"excise":15,"green":15,"vat":13},"680291":{"customs":30,"excise":15,"green":15,"vat":13},"680292":{"customs":30,"excise":15,"green":15,"vat":13},"680293":{"customs":30,"excise":15,"green":15,"vat":13},"680299":{"customs":30,"excise":15,"green":15,"vat":13},"680300":{"customs":6,"excise":0,"green":0,"vat":13},"680410":{"customs":6,"excise":0,"green":0,"vat":13},"680421":{"customs":6,"excise":0,"green":0,"vat":13},"680422":{"customs":6,"excise":0,"green":0,"vat":13},"680423":{"customs":6,"excise":0,"green":0,"vat":13},"680430":{"customs":6,"excise":0,"green":0,"vat":13},"680510":{"customs":7.25,"excise":0,"green":0,"vat":13},"680520":{"customs":7.25,"excise":0,"green":0,"vat":13},"680530":{"customs":7.25,"excise":0,"green":0,"vat":13},"680610":{"customs":6,"excise":0,"green":0,"vat":13},"680620":{"customs":6,"excise":0,"green":0,"vat":13},"680690":{"customs":6,"excise":0,"green":0,"vat":13},"680710":{"customs":7.25,"excise":0,"green":0,"vat":13},"680790":{"customs":7.25,"excise":0,"green":0,"vat":13},"680800":{"customs":6,"excise":10,"green":10,"vat":13},"680911":{"customs":7.25,"excise":10,"green":10,"vat":13},"680919":{"customs":7.25,"excise":10,"green":10,"vat":13},"680990":{"customs":7.25,"excise":10,"green":10,"vat":13},"681011":{"customs":7.25,"excise":10,"green":10,"vat":13},"681091":{"customs":6,"excise":10,"green":10,"vat":13},"681099":{"customs":6,"excise":10,"green":10,"vat":13},"681140":{"customs":6,"excise":10,"green":10,"vat":13},"681181":{"customs":6,"excise":10,"green":10,"vat":13},"681182":{"customs":6,"excise":10,"green":10,"vat":13},"681189":{"customs":6,"excise":10,"green":10,"vat":13},"681280":{"customs":7.25,"excise":0,"green":0,"vat":13},"681291":{"customs":7.25,"excise":0,"green":0,"vat":13},"681299":{"customs":7.25,"excise":0,"green":0,"vat":13},"681320":{"customs":6,"excise":10,"green":10,"vat":13},"681381":{"customs":6,"excise":10,"green":10,"vat":13},"681389":{"customs":6,"excise":10,"green":10,"vat":13},"681410":{"customs":7.25,"excise":0,"green":0,"vat":13},"681490":{"customs":7.25,"excise":0,"green":0,"vat":13},"681511":{"customs":7.25,"excise":0,"green":0,"vat":13},"681512":{"customs":7.25,"excise":0,"green":0,"vat":13},"681513":{"customs":7.25,"excise":0,"green":0,"vat":13},"681519":{"customs":7.25,"excise":0,"green":0,"vat":13},"681520":{"customs":7.25,"excise":0,"green":0,"vat":13},"681591":{"customs":7.25,"excise":0,"green":0,"vat":13},"681599":{"customs":7.25,"excise":0,"green":0,"vat":13},"700100":{"customs":6,"excise":0,"green":0,"vat":13},"700210":{"customs":6,"excise":0,"green":0,"vat":13},"700220":{"customs":6,"excise":0,"green":0,"vat":13},"700231":{"customs":6,"excise":0,"green":0,"vat":13},"700232":{"customs":6,"excise":0,"green":0,"vat":13},"700239":{"customs":7.25,"excise":0,"green":0,"vat":13},"700312":{"customs":30,"excise":5,"green":0,"vat":13},"700319":{"customs":30,"excise":5,"green":0,"vat":13},"700320":{"customs":30,"excise":5,"green":0,"vat":13},"700330":{"customs":30,"excise":5,"green":0,"vat":13},"700420":{"customs":30,"excise":5,"green":0,"vat":13},"700490":{"customs":30,"excise":5,"green":0,"vat":13},"700510":{"customs":30,"excise":5,"green":0,"vat":13},"700521":{"customs":30,"excise":5,"green":0,"vat":13},"700529":{"customs":30,"excise":5,"green":0,"vat":13},"700530":{"customs":30,"excise":5,"green":0,"vat":13},"700600":{"customs":30,"excise":5,"green":0,"vat":13},"700711":{"customs":30,"excise":5,"green":0,"vat":13},"700719":{"customs":30,"excise":5,"green":0,"vat":13},"700721":{"customs":30,"excise":5,"green":0,"vat":13},"700729":{"customs":30,"excise":5,"green":0,"vat":13},"700800":{"customs":30,"excise":5,"green":0,"vat":13},"700910":{"customs":30,"excise":5,"green":0,"vat":13},"700991":{"customs":30,"excise":5,"green":0,"vat":13},"700992":{"customs":30,"excise":5,"green":0,"vat":13},"701010":{"customs":5,"excise":0,"green":0,"vat":13},"701020":{"customs":6,"excise":5,"green":0,"vat":13},"701090":{"customs":6,"excise":5,"green":0,"vat":13},"701110":{"customs":6,"excise":0,"green":0,"vat":13},"701120":{"customs":7.25,"excise":0,"green":0,"vat":13},"701190":{"customs":7.25,"excise":0,"green":0,"vat":13},"701310":{"customs":20,"excise":0,"green":0,"vat":13},"701322":{"customs":20,"excise":0,"green":0,"vat":13},"701328":{"customs":20,"excise":0,"green":0,"vat":13},"701333":{"customs":20,"excise":0,"green":0,"vat":13},"701337":{"customs":20,"excise":0,"green":0,"vat":13},"701341":{"customs":20,"excise":0,"green":0,"vat":13},"701342":{"customs":20,"excise":0,"green":0,"vat":13},"701349":{"customs":20,"excise":0,"green":0,"vat":13},"701391":{"customs":20,"excise":0,"green":0,"vat":13},"701399":{"customs":20,"excise":0,"green":0,"vat":13},"701400":{"customs":5,"excise":0,"green":0,"vat":13},"701510":{"customs":5,"excise":0,"green":0,"vat":13},"701590":{"customs":5,"excise":0,"green":0,"vat":13},"701610":{"customs":7.25,"excise":0,"green":0,"vat":13},"701690":{"customs":7.25,"excise":0,"green":0,"vat":13},"701710":{"customs":20,"excise":5,"green":0,"vat":13},"701720":{"customs":5,"excise":0,"green":0,"vat":13},"701790":{"customs":5,"excise":0,"green":0,"vat":13},"701810":{"customs":20,"excise":5,"green":0,"vat":13},"701820":{"customs":9.5,"excise":0,"green":0,"vat":13},"701890":{"customs":9.5,"excise":0,"green":0,"vat":13},"701911":{"customs":5,"excise":0,"green":0,"vat":13},"701912":{"customs":5,"excise":0,"green":0,"vat":13},"701913":{"customs":5,"excise":0,"green":0,"vat":13},"701914":{"customs":6,"excise":0,"green":0,"vat":13},"701915":{"customs":6,"excise":0,"green":0,"vat":13},"701919":{"customs":6,"excise":0,"green":0,"vat":13},"701961":{"customs":6,"excise":0,"green":0,"vat":13},"701962":{"customs":6,"excise":0,"green":0,"vat":13},"701963":{"customs":6,"excise":0,"green":0,"vat":13},"701964":{"customs":6,"excise":0,"green":0,"vat":13},"701965":{"customs":6,"excise":0,"green":0,"vat":13},"701966":{"customs":6,"excise":0,"green":0,"vat":13},"701969":{"customs":6,"excise":0,"green":0,"vat":13},"701971":{"customs":6,"excise":0,"green":0,"vat":13},"701972":{"customs":6,"excise":0,"green":0,"vat":13},"701973":{"customs":6,"excise":0,"green":0,"vat":13},"701980":{"customs":6,"excise":0,"green":0,"vat":13},"701990":{"customs":6,"excise":0,"green":0,"vat":13},"702000":{"customs":20,"excise":0,"green":0,"vat":13},"730110":{"customs":6,"excise":0,"green":0,"vat":13},"730120":{"customs":11.25,"excise":0,"green":0,"vat":13},"730210":{"customs":6,"excise":0,"green":0,"vat":13},"730230":{"customs":7.25,"excise":0,"green":0,"vat":13},"730240":{"customs":7.25,"excise":0,"green":0,"vat":13},"730290":{"customs":7.25,"excise":0,"green":0,"vat":13},"730300":{"customs":7.25,"excise":0,"green":0,"vat":13},"730411":{"customs":20,"excise":0,"green":0,"vat":13},"730419":{"customs":20,"excise":0,"green":0,"vat":13},"730422":{"customs":20,"excise":0,"green":0,"vat":13},"730423":{"customs":20,"excise":0,"green":0,"vat":13},"730424":{"customs":20,"excise":0,"green":0,"vat":13},"730429":{"customs":20,"excise":0,"green":0,"vat":13},"730431":{"customs":20,"excise":0,"green":0,"vat":13},"730439":{"customs":20,"excise":0,"green":0,"vat":13},"730441":{"customs":20,"excise":0,"green":0,"vat":13},"730449":{"customs":20,"excise":0,"green":0,"vat":13},"730451":{"customs":20,"excise":0,"green":0,"vat":13},"730459":{"customs":20,"excise":0,"green":0,"vat":13},"730490":{"customs":20,"excise":0,"green":0,"vat":13},"730511":{"customs":20,"excise":0,"green":0,"vat":13},"730512":{"customs":20,"excise":0,"green":0,"vat":13},"730519":{"customs":20,"excise":0,"green":0,"vat":13},"730520":{"customs":20,"excise":0,"green":0,"vat":13},"730531":{"customs":20,"excise":0,"green":0,"vat":13},"730539":{"customs":20,"excise":0,"green":0,"vat":13},"730590":{"customs":20,"excise":0,"green":0,"vat":13},"730611":{"customs":30,"excise":0,"green":0,"vat":13},"730619":{"customs":30,"excise":0,"green":0,"vat":13},"730621":{"customs":30,"excise":0,"green":0,"vat":13},"730629":{"customs":30,"excise":0,"green":0,"vat":13},"730630":{"customs":30,"excise":0,"green":0,"vat":13},"730640":{"customs":30,"excise":0,"green":0,"vat":13},"730650":{"customs":30,"excise":0,"green":0,"vat":13},"730661":{"customs":30,"excise":0,"green":0,"vat":13},"730669":{"customs":30,"excise":0,"green":0,"vat":13},"730690":{"customs":30,"excise":0,"green":0,"vat":13},"730711":{"customs":15,"excise":0,"green":0,"vat":13},"730721":{"customs":15,"excise":0,"green":0,"vat":13},"730722":{"customs":15,"excise":0,"green":0,"vat":13},"730729":{"customs":15,"excise":0,"green":0,"vat":13},"730791":{"customs":15,"excise":0,"green":0,"vat":13},"730792":{"customs":15,"excise":0,"green":0,"vat":13},"730799":{"customs":15,"excise":0,"green":0,"vat":13},"730810":{"customs":20,"excise":6,"green":0,"vat":13},"730820":{"customs":20,"excise":6,"green":0,"vat":13},"730830":{"customs":20,"excise":6,"green":0,"vat":13},"730840":{"customs":20,"excise":6,"green":0,"vat":13},"730890":{"customs":20,"excise":6,"green":0,"vat":13},"731010":{"customs":7.25,"excise":0,"green":0,"vat":13},"731021":{"customs":7.25,"excise":0,"green":0,"vat":13},"731029":{"customs":7.25,"excise":0,"green":0,"vat":13},"731100":{"customs":7.25,"excise":0,"green":0,"vat":13},"731210":{"customs":15,"excise":0,"green":0,"vat":13},"731412":{"customs":15,"excise":0,"green":0,"vat":13},"731414":{"customs":15,"excise":0,"green":0,"vat":13},"731511":{"customs":15,"excise":0,"green":0,"vat":13},"731512":{"customs":15,"excise":0,"green":0,"vat":13},"731589":{"customs":15,"excise":0,"green":0,"vat":13},"731590":{"customs":15,"excise":0,"green":0,"vat":13},"731600":{"customs":7.25,"excise":0,"green":0,"vat":13},"731700":{"customs":15,"excise":0,"green":0,"vat":13},"731811":{"customs":15,"excise":0,"green":0,"vat":13},"731813":{"customs":15,"excise":0,"green":0,"vat":13},"731814":{"customs":15,"excise":0,"green":0,"vat":13},"731815":{"customs":15,"excise":0,"green":0,"vat":13},"731816":{"customs":15,"excise":0,"green":0,"vat":13},"731819":{"customs":15,"excise":0,"green":0,"vat":13},"731821":{"customs":15,"excise":0,"green":0,"vat":13},"731822":{"customs":15,"excise":0,"green":0,"vat":13},"731823":{"customs":15,"excise":0,"green":0,"vat":13},"731824":{"customs":15,"excise":0,"green":0,"vat":13},"731829":{"customs":15,"excise":0,"green":0,"vat":13},"731940":{"customs":7.25,"excise":0,"green":0,"vat":13},"731990":{"customs":5,"excise":0,"green":0,"vat":13},"732010":{"customs":5,"excise":0,"green":0,"vat":13},"732020":{"customs":7.25,"excise":0,"green":0,"vat":13},"732090":{"customs":7.25,"excise":0,"green":0,"vat":13},"732111":{"customs":7.25,"excise":0,"green":0,"vat":13},"732112":{"customs":6,"excise":0,"green":0,"vat":13},"732119":{"customs":6,"excise":0,"green":0,"vat":13},"732181":{"customs":7.25,"excise":0,"green":0,"vat":13},"732182":{"customs":7.25,"excise":0,"green":0,"vat":13},"732189":{"customs":7.25,"excise":0,"green":0,"vat":13},"732190":{"customs":5,"excise":0,"green":0,"vat":13},"732211":{"customs":7.25,"excise":0,"green":0,"vat":13},"732219":{"customs":7.25,"excise":0,"green":0,"vat":13},"732290":{"customs":7.25,"excise":0,"green":0,"vat":13},"732310":{"customs":7.25,"excise":0,"green":0,"vat":13},"732391":{"customs":6,"excise":0,"green":0,"vat":13},"732392":{"customs":7.25,"excise":0,"green":0,"vat":13},"732393":{"customs":11.25,"excise":0,"green":0,"vat":13},"732394":{"customs":9.5,"excise":0,"green":0,"vat":13},"732399":{"customs":7.25,"excise":0,"green":0,"vat":13},"732410":{"customs":7.25,"excise":5,"green":0,"vat":13},"732421":{"customs":7.25,"excise":5,"green":0,"vat":13},"732429":{"customs":7.25,"excise":5,"green":0,"vat":13},"732490":{"customs":7.25,"excise":5,"green":0,"vat":13},"732510":{"customs":7.25,"excise":0,"green":0,"vat":13},"732591":{"customs":7.25,"excise":0,"green":0,"vat":13},"732599":{"customs":7.25,"excise":0,"green":0,"vat":13},"732611":{"customs":7.25,"excise":0,"green":0,"vat":13},"732619":{"customs":7.25,"excise":0,"green":0,"vat":13},"732620":{"customs":7.25,"excise":0,"green":0,"vat":13},"732690":{"customs":7.25,"excise":0,"green":0,"vat":13},"840110":{"customs":5,"excise":0,"green":0,"vat":13},"840120":{"customs":5,"excise":0,"green":0,"vat":13},"840130":{"customs":5,"excise":0,"green":0,"vat":13},"840140":{"customs":5,"excise":0,"green":0,"vat":13},"840211":{"customs":5,"excise":0,"green":0,"vat":13},"840212":{"customs":5,"excise":0,"green":0,"vat":13},"840219":{"customs":5,"excise":0,"green":0,"vat":13},"840220":{"customs":5,"excise":0,"green":0,"vat":13},"840290":{"customs":5,"excise":0,"green":0,"vat":13},"840310":{"customs":5,"excise":0,"green":0,"vat":13},"840390":{"customs":5,"excise":0,"green":0,"vat":13},"840410":{"customs":5,"excise":0,"green":0,"vat":13},"840420":{"customs":5,"excise":0,"green":0,"vat":13},"840490":{"customs":5,"excise":0,"green":0,"vat":13},"840510":{"customs":5,"excise":0,"green":0,"vat":13},"840590":{"customs":5,"excise":0,"green":0,"vat":13},"840610":{"customs":5,"excise":0,"green":0,"vat":13},"840681":{"customs":5,"excise":0,"green":0,"vat":13},"840682":{"customs":5,"excise":0,"green":0,"vat":13},"840690":{"customs":5,"excise":0,"green":0,"vat":13},"840710":{"customs":6,"excise":0,"green":0,"vat":13},"840721":{"customs":7.25,"excise":0,"green":0,"vat":13},"840729":{"customs":7.25,"excise":0,"green":0,"vat":13},"840731":{"customs":9.5,"excise":0,"green":0,"vat":13},"840732":{"customs":9.5,"excise":0,"green":0,"vat":13},"840733":{"customs":9.5,"excise":0,"green":0,"vat":13},"840734":{"customs":9.5,"excise":0,"green":0,"vat":13},"840790":{"customs":9.5,"excise":0,"green":0,"vat":13},"840810":{"customs":7.25,"excise":0,"green":0,"vat":13},"840820":{"customs":9.5,"excise":0,"green":0,"vat":13},"840890":{"customs":7.25,"excise":0,"green":0,"vat":13},"840910":{"customs":6,"excise":0,"green":0,"vat":13},"840991":{"customs":7.25,"excise":5,"green":0,"vat":13},"840999":{"customs":7.25,"excise":5,"green":0,"vat":13},"841011":{"customs":5,"excise":0,"green":0,"vat":13},"841012":{"customs":5,"excise":0,"green":0,"vat":13},"841013":{"customs":5,"excise":0,"green":0,"vat":13},"841090":{"customs":5,"excise":0,"green":0,"vat":13},"841111":{"customs":6,"excise":0,"green":0,"vat":13},"841112":{"customs":6,"excise":0,"green":0,"vat":13},"841121":{"customs":6,"excise":0,"green":0,"vat":13},"841122":{"customs":6,"excise":0,"green":0,"vat":13},"841181":{"customs":6,"excise":0,"green":0,"vat":13},"841182":{"customs":6,"excise":0,"green":0,"vat":13},"841191":{"customs":6,"excise":0,"green":0,"vat":13},"841199":{"customs":6,"excise":0,"green":0,"vat":13},"841210":{"customs":7.25,"excise":0,"green":0,"vat":13},"841221":{"customs":7.25,"excise":0,"green":0,"vat":13},"841229":{"customs":7.25,"excise":0,"green":0,"vat":13},"841231":{"customs":7.25,"excise":0,"green":0,"vat":13},"841239":{"customs":7.25,"excise":0,"green":0,"vat":13},"841280":{"customs":7.25,"excise":0,"green":0,"vat":13},"841290":{"customs":7.25,"excise":0,"green":0,"vat":13},"841310":{"customs":5,"excise":0,"green":0,"vat":13},"841311":{"customs":6,"excise":0,"green":0,"vat":13},"841319":{"customs":6,"excise":0,"green":0,"vat":13},"841320":{"customs":6,"excise":0,"green":0,"vat":13},"841330":{"customs":7.25,"excise":5,"green":0,"vat":13},"841340":{"customs":6,"excise":0,"green":0,"vat":13},"841350":{"customs":6,"excise":0,"green":0,"vat":13},"841360":{"customs":6,"excise":0,"green":0,"vat":13},"841370":{"customs":5,"excise":0,"green":0,"vat":13},"841381":{"customs":6,"excise":0,"green":0,"vat":13},"841382":{"customs":6,"excise":0,"green":0,"vat":13},"841391":{"customs":6,"excise":0,"green":0,"vat":13},"841392":{"customs":6,"excise":0,"green":0,"vat":13},"841410":{"customs":7.25,"excise":0,"green":0,"vat":13},"841420":{"customs":7.25,"excise":0,"green":0,"vat":13},"841430":{"customs":6,"excise":0,"green":0,"vat":13},"841440":{"customs":6,"excise":0,"green":0,"vat":13},"841451":{"customs":7.25,"excise":0,"green":0,"vat":13},"841459":{"customs":7.25,"excise":0,"green":0,"vat":13},"841460":{"customs":7.25,"excise":0,"green":0,"vat":13},"841470":{"customs":7.25,"excise":0,"green":0,"vat":13},"841480":{"customs":6,"excise":0,"green":0,"vat":13},"841490":{"customs":7.25,"excise":0,"green":0,"vat":13},"841510":{"customs":30,"excise":0,"green":0,"vat":13},"841520":{"customs":30,"excise":0,"green":0,"vat":13},"841581":{"customs":30,"excise":0,"green":0,"vat":13},"841582":{"customs":30,"excise":0,"green":0,"vat":13},"841583":{"customs":30,"excise":0,"green":0,"vat":13},"841590":{"customs":30,"excise":0,"green":0,"vat":13},"841610":{"customs":5,"excise":0,"green":0,"vat":13},"841620":{"customs":5,"excise":0,"green":0,"vat":13},"841630":{"customs":5,"excise":0,"green":0,"vat":13},"841690":{"customs":5,"excise":0,"green":0,"vat":13},"841710":{"customs":5,"excise":0,"green":0,"vat":13},"841720":{"customs":5,"excise":0,"green":0,"vat":13},"841780":{"customs":5,"excise":0,"green":0,"vat":13},"841790":{"customs":5,"excise":0,"green":0,"vat":13},"841810":{"customs":15,"excise":0,"green":0,"vat":13},"841821":{"customs":15,"excise":0,"green":0,"vat":13},"841829":{"customs":15,"excise":0,"green":0,"vat":13},"841830":{"customs":15,"excise":0,"green":0,"vat":13},"841840":{"customs":15,"excise":0,"green":0,"vat":13},"841850":{"customs":15,"excise":0,"green":0,"vat":13},"841861":{"customs":15,"excise":0,"green":0,"vat":13},"841869":{"customs":15,"excise":0,"green":0,"vat":13},"841891":{"customs":7.25,"excise":0,"green":0,"vat":13},"841899":{"customs":7.25,"excise":0,"green":0,"vat":13},"841911":{"customs":6,"excise":0,"green":0,"vat":13},"841912":{"customs":6,"excise":0,"green":0,"vat":13},"841919":{"customs":6,"excise":0,"green":0,"vat":13},"841920":{"customs":5,"excise":0,"green":0,"vat":13},"841933":{"customs":5,"excise":0,"green":0,"vat":13},"841934":{"customs":5,"excise":0,"green":0,"vat":13},"841935":{"customs":5,"excise":0,"green":0,"vat":13},"841939":{"customs":5,"excise":0,"green":0,"vat":13},"841940":{"customs":5,"excise":0,"green":0,"vat":13},"841950":{"customs":5,"excise":0,"green":0,"vat":13},"841960":{"customs":5,"excise":0,"green":0,"vat":13},"841981":{"customs":5,"excise":0,"green":0,"vat":13},"841989":{"customs":20,"excise":5,"green":0,"vat":13},"841990":{"customs":20,"excise":5,"green":0,"vat":13},"842010":{"customs":5,"excise":0,"green":0,"vat":13},"842091":{"customs":5,"excise":0,"green":0,"vat":13},"842099":{"customs":5,"excise":0,"green":0,"vat":13},"842111":{"customs":5,"excise":0,"green":0,"vat":13},"842112":{"customs":5,"excise":0,"green":0,"vat":13},"842119":{"customs":5,"excise":0,"green":0,"vat":13},"842121":{"customs":5,"excise":0,"green":0,"vat":13},"842122":{"customs":5,"excise":0,"green":0,"vat":13},"842123":{"customs":7.25,"excise":5,"green":0,"vat":13},"842129":{"customs":6,"excise":0,"green":0,"vat":13},"842131":{"customs":7.25,"excise":5,"green":0,"vat":13},"842132":{"customs":7.25,"excise":0,"green":0,"vat":13},"842139":{"customs":5,"excise":0,"green":0,"vat":13},"842191":{"customs":20,"excise":5,"green":0,"vat":13},"842199":{"customs":5,"excise":0,"green":0,"vat":13},"842211":{"customs":9.5,"excise":0,"green":0,"vat":13},"842219":{"customs":5,"excise":0,"green":0,"vat":13},"842220":{"customs":5,"excise":0,"green":0,"vat":13},"842230":{"customs":5,"excise":0,"green":0,"vat":13},"842240":{"customs":5,"excise":0,"green":0,"vat":13},"842290":{"customs":5,"excise":0,"green":0,"vat":13},"842310":{"customs":6,"excise":0,"green":0,"vat":13},"842320":{"customs":5,"excise":0,"green":0,"vat":13},"842330":{"customs":5,"excise":0,"green":0,"vat":13},"842381":{"customs":5,"excise":0,"green":0,"vat":13},"842382":{"customs":5,"excise":0,"green":0,"vat":13},"842389":{"customs":5,"excise":0,"green":0,"vat":13},"842390":{"customs":5,"excise":0,"green":0,"vat":13},"842410":{"customs":5,"excise":0,"green":0,"vat":13},"842420":{"customs":5,"excise":0,"green":0,"vat":13},"842430":{"customs":5,"excise":0,"green":0,"vat":13},"842441":{"customs":5,"excise":0,"green":0,"vat":13},"842449":{"customs":5,"excise":0,"green":0,"vat":13},"842482":{"customs":5,"excise":0,"green":0,"vat":13},"842489":{"customs":20,"excise":5,"green":0,"vat":13},"842490":{"customs":20,"excise":5,"green":0,"vat":13},"842511":{"customs":5,"excise":0,"green":0,"vat":13},"842519":{"customs":5,"excise":0,"green":0,"vat":13},"842531":{"customs":5,"excise":0,"green":0,"vat":13},"842539":{"customs":5,"excise":0,"green":0,"vat":13},"842541":{"customs":6,"excise":0,"green":0,"vat":13},"842542":{"customs":6,"excise":0,"green":0,"vat":13},"842549":{"customs":6,"excise":0,"green":0,"vat":13},"842611":{"customs":5,"excise":0,"green":0,"vat":13},"842612":{"customs":5,"excise":0,"green":0,"vat":13},"842619":{"customs":5,"excise":0,"green":0,"vat":13},"842620":{"customs":5,"excise":0,"green":0,"vat":13},"842630":{"customs":5,"excise":0,"green":0,"vat":13},"842641":{"customs":5,"excise":0,"green":0,"vat":13},"842649":{"customs":5,"excise":0,"green":0,"vat":13},"842691":{"customs":5,"excise":0,"green":0,"vat":13},"842699":{"customs":5,"excise":0,"green":0,"vat":13},"842710":{"customs":6,"excise":0,"green":0,"vat":13},"842720":{"customs":6,"excise":0,"green":0,"vat":13},"842790":{"customs":6,"excise":0,"green":0,"vat":13},"842810":{"customs":5,"excise":0,"green":0,"vat":13},"842820":{"customs":5,"excise":0,"green":0,"vat":13},"842831":{"customs":5,"excise":0,"green":0,"vat":13},"842832":{"customs":5,"excise":0,"green":0,"vat":13},"842833":{"customs":5,"excise":0,"green":0,"vat":13},"842839":{"customs":5,"excise":0,"green":0,"vat":13},"842840":{"customs":5,"excise":0,"green":0,"vat":13},"842860":{"customs":5,"excise":0,"green":0,"vat":13},"842870":{"customs":5,"excise":0,"green":0,"vat":13},"842890":{"customs":5,"excise":0,"green":0,"vat":13},"842911":{"customs":5,"excise":0,"green":0,"vat":13},"842919":{"customs":5,"excise":0,"green":0,"vat":13},"842920":{"customs":5,"excise":0,"green":0,"vat":13},"842930":{"customs":5,"excise":0,"green":0,"vat":13},"842940":{"customs":5,"excise":0,"green":0,"vat":13},"842951":{"customs":5,"excise":0,"green":0,"vat":13},"842952":{"customs":5,"excise":0,"green":0,"vat":13},"842959":{"customs":5,"excise":0,"green":0,"vat":13},"843010":{"customs":5,"excise":0,"green":0,"vat":13},"843020":{"customs":5,"excise":0,"green":0,"vat":13},"843031":{"customs":5,"excise":0,"green":0,"vat":13},"843039":{"customs":5,"excise":0,"green":0,"vat":13},"843041":{"customs":5,"excise":0,"green":0,"vat":13},"843049":{"customs":5,"excise":0,"green":0,"vat":13},"843050":{"customs":5,"excise":0,"green":0,"vat":13},"843061":{"customs":5,"excise":0,"green":0,"vat":13},"843069":{"customs":5,"excise":0,"green":0,"vat":13},"843110":{"customs":5,"excise":0,"green":0,"vat":13},"843120":{"customs":5,"excise":0,"green":0,"vat":13},"843131":{"customs":5,"excise":0,"green":0,"vat":13},"843139":{"customs":5,"excise":0,"green":0,"vat":13},"843141":{"customs":5,"excise":0,"green":0,"vat":13},"843142":{"customs":5,"excise":0,"green":0,"vat":13},"843143":{"customs":5,"excise":0,"green":0,"vat":13},"843149":{"customs":5,"excise":0,"green":0,"vat":13},"843210":{"customs":1,"excise":0,"green":0,"vat":13},"843221":{"customs":5,"excise":0,"green":0,"vat":13},"843229":{"customs":1,"excise":0,"green":0,"vat":13},"843231":{"customs":1,"excise":0,"green":0,"vat":13},"843239":{"customs":5,"excise":0,"green":0,"vat":13},"843241":{"customs":5,"excise":0,"green":0,"vat":13},"843242":{"customs":5,"excise":0,"green":0,"vat":13},"843280":{"customs":5,"excise":0,"green":0,"vat":13},"843290":{"customs":5,"excise":0,"green":0,"vat":13},"843311":{"customs":5,"excise":0,"green":0,"vat":13},"843319":{"customs":5,"excise":0,"green":0,"vat":13},"843320":{"customs":5,"excise":0,"green":0,"vat":13},"843330":{"customs":5,"excise":0,"green":0,"vat":13},"843340":{"customs":5,"excise":0,"green":0,"vat":13},"843351":{"customs":5,"excise":0,"green":0,"vat":13},"843352":{"customs":5,"excise":0,"green":0,"vat":13},"843353":{"customs":5,"excise":0,"green":0,"vat":13},"843359":{"customs":5,"excise":0,"green":0,"vat":13},"843360":{"customs":5,"excise":0,"green":0,"vat":13},"843390":{"customs":5,"excise":0,"green":0,"vat":13},"843410":{"customs":5,"excise":0,"green":0,"vat":13},"843420":{"customs":5,"excise":0,"green":0,"vat":13},"843490":{"customs":5,"excise":0,"green":0,"vat":13},"843510":{"customs":5,"excise":0,"green":0,"vat":13},"843590":{"customs":5,"excise":0,"green":0,"vat":13},"843610":{"customs":5,"excise":0,"green":0,"vat":13},"843621":{"customs":5,"excise":0,"green":0,"vat":13},"843629":{"customs":5,"excise":0,"green":0,"vat":13},"843680":{"customs":5,"excise":0,"green":0,"vat":13},"843691":{"customs":5,"excise":0,"green":0,"vat":13},"843699":{"customs":5,"excise":0,"green":0,"vat":13},"843710":{"customs":5,"excise":0,"green":0,"vat":13},"843780":{"customs":5,"excise":0,"green":0,"vat":13},"843790":{"customs":5,"excise":0,"green":0,"vat":13},"843810":{"customs":5,"excise":0,"green":0,"vat":13},"843820":{"customs":5,"excise":0,"green":0,"vat":13},"843830":{"customs":5,"excise":0,"green":0,"vat":13},"843840":{"customs":5,"excise":0,"green":0,"vat":13},"843850":{"customs":5,"excise":0,"green":0,"vat":13},"843860":{"customs":5,"excise":0,"green":0,"vat":13},"843880":{"customs":5,"excise":0,"green":0,"vat":13},"843890":{"customs":5,"excise":0,"green":0,"vat":13},"843910":{"customs":5,"excise":0,"green":0,"vat":13},"843920":{"customs":5,"excise":0,"green":0,"vat":13},"843930":{"customs":5,"excise":0,"green":0,"vat":13},"843991":{"customs":5,"excise":0,"green":0,"vat":13},"843999":{"customs":5,"excise":0,"green":0,"vat":13},"844010":{"customs":5,"excise":0,"green":0,"vat":13},"844090":{"customs":5,"excise":0,"green":0,"vat":13},"844110":{"customs":5,"excise":0,"green":0,"vat":13},"844120":{"customs":5,"excise":0,"green":0,"vat":13},"844130":{"customs":5,"excise":0,"green":0,"vat":13},"844140":{"customs":5,"excise":0,"green":0,"vat":13},"844180":{"customs":5,"excise":0,"green":0,"vat":13},"844190":{"customs":5,"excise":0,"green":0,"vat":13},"844230":{"customs":5,"excise":0,"green":0,"vat":13},"844240":{"customs":5,"excise":0,"green":0,"vat":13},"844250":{"customs":5,"excise":0,"green":0,"vat":13},"844311":{"customs":5,"excise":0,"green":0,"vat":13},"844312":{"customs":5,"excise":0,"green":0,"vat":13},"844313":{"customs":5,"excise":0,"green":0,"vat":13},"844314":{"customs":5,"excise":0,"green":0,"vat":13},"844315":{"customs":5,"excise":0,"green":0,"vat":13},"844316":{"customs":5,"excise":0,"green":0,"vat":13},"844317":{"customs":5,"excise":0,"green":0,"vat":13},"844319":{"customs":5,"excise":0,"green":0,"vat":13},"844331":{"customs":5,"excise":0,"green":0,"vat":13},"844332":{"customs":5,"excise":0,"green":0,"vat":13},"844339":{"customs":5,"excise":0,"green":0,"vat":13},"844391":{"customs":5,"excise":0,"green":0,"vat":13},"844399":{"customs":5,"excise":0,"green":0,"vat":13},"844400":{"customs":5,"excise":0,"green":0,"vat":13},"844511":{"customs":5,"excise":0,"green":0,"vat":13},"844512":{"customs":5,"excise":0,"green":0,"vat":13},"844513":{"customs":5,"excise":0,"green":0,"vat":13},"844519":{"customs":5,"excise":0,"green":0,"vat":13},"844520":{"customs":5,"excise":0,"green":0,"vat":13},"844530":{"customs":5,"excise":0,"green":0,"vat":13},"844540":{"customs":5,"excise":0,"green":0,"vat":13},"844590":{"customs":5,"excise":0,"green":0,"vat":13},"844610":{"customs":5,"excise":0,"green":0,"vat":13},"844621":{"customs":5,"excise":0,"green":0,"vat":13},"844629":{"customs":5,"excise":0,"green":0,"vat":13},"844630":{"customs":5,"excise":0,"green":0,"vat":13},"844711":{"customs":5,"excise":0,"green":0,"vat":13},"844712":{"customs":5,"excise":0,"green":0,"vat":13},"844720":{"customs":5,"excise":0,"green":0,"vat":13},"844790":{"customs":5,"excise":0,"green":0,"vat":13},"844811":{"customs":5,"excise":0,"green":0,"vat":13},"844819":{"customs":5,"excise":0,"green":0,"vat":13},"844820":{"customs":5,"excise":0,"green":0,"vat":13},"844831":{"customs":5,"excise":0,"green":0,"vat":13},"844832":{"customs":5,"excise":0,"green":0,"vat":13},"844833":{"customs":5,"excise":0,"green":0,"vat":13},"844839":{"customs":5,"excise":0,"green":0,"vat":13},"844842":{"customs":5,"excise":0,"green":0,"vat":13},"844849":{"customs":5,"excise":0,"green":0,"vat":13},"844851":{"customs":5,"excise":0,"green":0,"vat":13},"844859":{"customs":5,"excise":0,"green":0,"vat":13},"844900":{"customs":5,"excise":0,"green":0,"vat":13},"845011":{"customs":20,"excise":0,"green":0,"vat":13},"845012":{"customs":20,"excise":0,"green":0,"vat":13},"845019":{"customs":20,"excise":0,"green":0,"vat":13},"845020":{"customs":20,"excise":0,"green":0,"vat":13},"845090":{"customs":15,"excise":0,"green":0,"vat":13},"845110":{"customs":30,"excise":0,"green":0,"vat":13},"845121":{"customs":30,"excise":0,"green":0,"vat":13},"845129":{"customs":5,"excise":0,"green":0,"vat":13},"845130":{"customs":5,"excise":0,"green":0,"vat":13},"845140":{"customs":5,"excise":0,"green":0,"vat":13},"845150":{"customs":5,"excise":0,"green":0,"vat":13},"845180":{"customs":5,"excise":0,"green":0,"vat":13},"845190":{"customs":10,"excise":0,"green":0,"vat":13},"845210":{"customs":5,"excise":0,"green":0,"vat":13},"845221":{"customs":5,"excise":0,"green":0,"vat":13},"845229":{"customs":5,"excise":0,"green":0,"vat":13},"845230":{"customs":5,"excise":0,"green":0,"vat":13},"845290":{"customs":5,"excise":0,"green":0,"vat":13},"845310":{"customs":5,"excise":0,"green":0,"vat":13},"845320":{"customs":5,"excise":0,"green":0,"vat":13},"845380":{"customs":5,"excise":0,"green":0,"vat":13},"845390":{"customs":5,"excise":0,"green":0,"vat":13},"845410":{"customs":5,"excise":0,"green":0,"vat":13},"845420":{"customs":5,"excise":0,"green":0,"vat":13},"845430":{"customs":5,"excise":0,"green":0,"vat":13},"845490":{"customs":5,"excise":0,"green":0,"vat":13},"845510":{"customs":5,"excise":0,"green":0,"vat":13},"845521":{"customs":5,"excise":0,"green":0,"vat":13},"845522":{"customs":5,"excise":0,"green":0,"vat":13},"845530":{"customs":5,"excise":0,"green":0,"vat":13},"845590":{"customs":5,"excise":0,"green":0,"vat":13},"845611":{"customs":5,"excise":0,"green":0,"vat":13},"845620":{"customs":5,"excise":0,"green":0,"vat":13},"845630":{"customs":5,"excise":0,"green":0,"vat":13},"845640":{"customs":5,"excise":0,"green":0,"vat":13},"845650":{"customs":5,"excise":0,"green":0,"vat":13},"845710":{"customs":5,"excise":0,"green":0,"vat":13},"845720":{"customs":5,"excise":0,"green":0,"vat":13},"845730":{"customs":5,"excise":0,"green":0,"vat":13},"845811":{"customs":5,"excise":0,"green":0,"vat":13},"845819":{"customs":5,"excise":0,"green":0,"vat":13},"845891":{"customs":5,"excise":0,"green":0,"vat":13},"845899":{"customs":5,"excise":0,"green":0,"vat":13},"845910":{"customs":5,"excise":0,"green":0,"vat":13},"845921":{"customs":5,"excise":0,"green":0,"vat":13},"845929":{"customs":5,"excise":0,"green":0,"vat":13},"845931":{"customs":5,"excise":0,"green":0,"vat":13},"845939":{"customs":5,"excise":0,"green":0,"vat":13},"845941":{"customs":5,"excise":0,"green":0,"vat":13},"845949":{"customs":5,"excise":0,"green":0,"vat":13},"845951":{"customs":5,"excise":0,"green":0,"vat":13},"845959":{"customs":5,"excise":0,"green":0,"vat":13},"845961":{"customs":5,"excise":0,"green":0,"vat":13},"845969":{"customs":5,"excise":0,"green":0,"vat":13},"845970":{"customs":5,"excise":0,"green":0,"vat":13},"846012":{"customs":5,"excise":0,"green":0,"vat":13},"846019":{"customs":5,"excise":0,"green":0,"vat":13},"846022":{"customs":5,"excise":0,"green":0,"vat":13},"846023":{"customs":5,"excise":0,"green":0,"vat":13},"846024":{"customs":5,"excise":0,"green":0,"vat":13},"846029":{"customs":5,"excise":0,"green":0,"vat":13},"846031":{"customs":5,"excise":0,"green":0,"vat":13},"846039":{"customs":5,"excise":0,"green":0,"vat":13},"846040":{"customs":5,"excise":0,"green":0,"vat":13},"846090":{"customs":5,"excise":0,"green":0,"vat":13},"846120":{"customs":5,"excise":0,"green":0,"vat":13},"846130":{"customs":5,"excise":0,"green":0,"vat":13},"846140":{"customs":5,"excise":0,"green":0,"vat":13},"846150":{"customs":5,"excise":0,"green":0,"vat":13},"846190":{"customs":5,"excise":0,"green":0,"vat":13},"846211":{"customs":5,"excise":0,"green":0,"vat":13},"846219":{"customs":5,"excise":0,"green":0,"vat":13},"846222":{"customs":5,"excise":0,"green":0,"vat":13},"846223":{"customs":5,"excise":0,"green":0,"vat":13},"846224":{"customs":5,"excise":0,"green":0,"vat":13},"846225":{"customs":5,"excise":0,"green":0,"vat":13},"846226":{"customs":5,"excise":0,"green":0,"vat":13},"846229":{"customs":5,"excise":0,"green":0,"vat":13},"846232":{"customs":5,"excise":0,"green":0,"vat":13},"846233":{"customs":5,"excise":0,"green":0,"vat":13},"846239":{"customs":5,"excise":0,"green":0,"vat":13},"846242":{"customs":5,"excise":0,"green":0,"vat":13},"846249":{"customs":5,"excise":0,"green":0,"vat":13},"846251":{"customs":5,"excise":0,"green":0,"vat":13},"846259":{"customs":5,"excise":0,"green":0,"vat":13},"846261":{"customs":5,"excise":0,"green":0,"vat":13},"846262":{"customs":5,"excise":0,"green":0,"vat":13},"846263":{"customs":5,"excise":0,"green":0,"vat":13},"846269":{"customs":5,"excise":0,"green":0,"vat":13},"846290":{"customs":5,"excise":0,"green":0,"vat":13},"846310":{"customs":5,"excise":0,"green":0,"vat":13},"846320":{"customs":5,"excise":0,"green":0,"vat":13},"846330":{"customs":5,"excise":0,"green":0,"vat":13},"846390":{"customs":5,"excise":0,"green":0,"vat":13},"846410":{"customs":20,"excise":5,"green":0,"vat":13},"846420":{"customs":20,"excise":5,"green":0,"vat":13},"846490":{"customs":20,"excise":5,"green":0,"vat":13},"846510":{"customs":5,"excise":0,"green":0,"vat":13},"846520":{"customs":5,"excise":0,"green":0,"vat":13},"846591":{"customs":5,"excise":0,"green":0,"vat":13},"846592":{"customs":5,"excise":0,"green":0,"vat":13},"846593":{"customs":5,"excise":0,"green":0,"vat":13},"846594":{"customs":5,"excise":0,"green":0,"vat":13},"846595":{"customs":5,"excise":0,"green":0,"vat":13},"846596":{"customs":5,"excise":0,"green":0,"vat":13},"846599":{"customs":5,"excise":0,"green":0,"vat":13},"846610":{"customs":5,"excise":0,"green":0,"vat":13},"846620":{"customs":5,"excise":0,"green":0,"vat":13},"846630":{"customs":5,"excise":0,"green":0,"vat":13},"846691":{"customs":20,"excise":5,"green":0,"vat":13},"846692":{"customs":5,"excise":0,"green":0,"vat":13},"846693":{"customs":20,"excise":5,"green":0,"vat":13},"846694":{"customs":5,"excise":0,"green":0,"vat":13},"846711":{"customs":6,"excise":0,"green":0,"vat":13},"846719":{"customs":6,"excise":0,"green":0,"vat":13},"846721":{"customs":6,"excise":0,"green":0,"vat":13},"846722":{"customs":6,"excise":0,"green":0,"vat":13},"846729":{"customs":6,"excise":0,"green":0,"vat":13},"846781":{"customs":6,"excise":0,"green":0,"vat":13},"846789":{"customs":6,"excise":0,"green":0,"vat":13},"846791":{"customs":5,"excise":0,"green":0,"vat":13},"846792":{"customs":5,"excise":0,"green":0,"vat":13},"846799":{"customs":5,"excise":0,"green":0,"vat":13},"846810":{"customs":5,"excise":0,"green":0,"vat":13},"846820":{"customs":5,"excise":0,"green":0,"vat":13},"846880":{"customs":5,"excise":0,"green":0,"vat":13},"846890":{"customs":5,"excise":0,"green":0,"vat":13},"847010":{"customs":20,"excise":5,"green":0,"vat":13},"847021":{"customs":20,"excise":5,"green":0,"vat":13},"847029":{"customs":20,"excise":5,"green":0,"vat":13},"847030":{"customs":20,"excise":5,"green":0,"vat":13},"847050":{"customs":20,"excise":5,"green":0,"vat":13},"847090":{"customs":20,"excise":5,"green":0,"vat":13},"847130":{"customs":0,"excise":5,"green":0,"vat":13},"847141":{"customs":0,"excise":20,"green":0,"vat":13},"847149":{"customs":20,"excise":5,"green":0,"vat":13},"847150":{"customs":0,"excise":5,"green":0,"vat":13},"847160":{"customs":20,"excise":5,"green":0,"vat":13},"847170":{"customs":0,"excise":5,"green":0,"vat":13},"847180":{"customs":20,"excise":5,"green":0,"vat":13},"847190":{"customs":20,"excise":5,"green":0,"vat":13},"847210":{"customs":7.25,"excise":0,"green":0,"vat":13},"847230":{"customs":7.25,"excise":0,"green":0,"vat":13},"847290":{"customs":0,"excise":15,"green":0,"vat":13},"847321":{"customs":20,"excise":5,"green":0,"vat":13},"847329":{"customs":20,"excise":5,"green":0,"vat":13},"847330":{"customs":20,"excise":5,"green":0,"vat":13},"847340":{"customs":5,"excise":0,"green":0,"vat":13},"847350":{"customs":20,"excise":5,"green":0,"vat":13},"847410":{"customs":5,"excise":0,"green":0,"vat":13},"847420":{"customs":5,"excise":0,"green":0,"vat":13},"847431":{"customs":5,"excise":0,"green":0,"vat":13},"847432":{"customs":5,"excise":0,"green":0,"vat":13},"847439":{"customs":5,"excise":0,"green":0,"vat":13},"847480":{"customs":5,"excise":0,"green":0,"vat":13},"847490":{"customs":5,"excise":0,"green":0,"vat":13},"847510":{"customs":5,"excise":0,"green":0,"vat":13},"847521":{"customs":5,"excise":0,"green":0,"vat":13},"847529":{"customs":5,"excise":0,"green":0,"vat":13},"847590":{"customs":5,"excise":0,"green":0,"vat":13},"847621":{"customs":5,"excise":0,"green":0,"vat":13},"847629":{"customs":5,"excise":0,"green":0,"vat":13},"847681":{"customs":5,"excise":0,"green":0,"vat":13},"847689":{"customs":5,"excise":0,"green":0,"vat":13},"847690":{"customs":5,"excise":0,"green":0,"vat":13},"847720":{"customs":5,"excise":0,"green":0,"vat":13},"847730":{"customs":5,"excise":0,"green":0,"vat":13},"847740":{"customs":5,"excise":0,"green":0,"vat":13},"847751":{"customs":5,"excise":0,"green":0,"vat":13},"847759":{"customs":5,"excise":0,"green":0,"vat":13},"847780":{"customs":5,"excise":0,"green":0,"vat":13},"847790":{"customs":20,"excise":5,"green":0,"vat":13},"847810":{"customs":5,"excise":0,"green":0,"vat":13},"847890":{"customs":5,"excise":0,"green":0,"vat":13},"847910":{"customs":5,"excise":0,"green":0,"vat":13},"847920":{"customs":5,"excise":0,"green":0,"vat":13},"847930":{"customs":5,"excise":0,"green":0,"vat":13},"847940":{"customs":5,"excise":0,"green":0,"vat":13},"847950":{"customs":20,"excise":5,"green":0,"vat":13},"847960":{"customs":7.25,"excise":0,"green":0,"vat":13},"847971":{"customs":20,"excise":5,"green":0,"vat":13},"847979":{"customs":20,"excise":5,"green":0,"vat":13},"847981":{"customs":5,"excise":0,"green":0,"vat":13},"847982":{"customs":5,"excise":0,"green":0,"vat":13},"847983":{"customs":5,"excise":5,"green":0,"vat":13},"847989":{"customs":5,"excise":0,"green":0,"vat":13},"847990":{"customs":5,"excise":0,"green":0,"vat":13},"848010":{"customs":5,"excise":0,"green":0,"vat":13},"848020":{"customs":5,"excise":0,"green":0,"vat":13},"848030":{"customs":5,"excise":0,"green":0,"vat":13},"848041":{"customs":5,"excise":0,"green":0,"vat":13},"848049":{"customs":5,"excise":0,"green":0,"vat":13},"848050":{"customs":5,"excise":0,"green":0,"vat":13},"848060":{"customs":5,"excise":0,"green":0,"vat":13},"848071":{"customs":5,"excise":0,"green":0,"vat":13},"848079":{"customs":5,"excise":0,"green":0,"vat":13},"848110":{"customs":7.25,"excise":5,"green":0,"vat":13},"848120":{"customs":7.25,"excise":5,"green":0,"vat":13},"848130":{"customs":7.25,"excise":5,"green":0,"vat":13},"848140":{"customs":7.25,"excise":5,"green":0,"vat":13},"848180":{"customs":7.25,"excise":0,"green":0,"vat":13},"848190":{"customs":7.25,"excise":0,"green":0,"vat":13},"848210":{"customs":5,"excise":0,"green":0,"vat":13},"848220":{"customs":5,"excise":0,"green":0,"vat":13},"848230":{"customs":5,"excise":0,"green":0,"vat":13},"848240":{"customs":5,"excise":0,"green":0,"vat":13},"848250":{"customs":5,"excise":0,"green":0,"vat":13},"848280":{"customs":5,"excise":0,"green":0,"vat":13},"848291":{"customs":5,"excise":0,"green":0,"vat":13},"848299":{"customs":5,"excise":0,"green":0,"vat":13},"848310":{"customs":7.25,"excise":0,"green":0,"vat":13},"848320":{"customs":7.25,"excise":0,"green":0,"vat":13},"848330":{"customs":7.25,"excise":0,"green":0,"vat":13},"848340":{"customs":7.25,"excise":0,"green":0,"vat":13},"848350":{"customs":7.25,"excise":0,"green":0,"vat":13},"848360":{"customs":7.25,"excise":0,"green":0,"vat":13},"848390":{"customs":7.25,"excise":0,"green":0,"vat":13},"848410":{"customs":5,"excise":0,"green":0,"vat":13},"848420":{"customs":5,"excise":0,"green":0,"vat":13},"848490":{"customs":5,"excise":0,"green":0,"vat":13},"848510":{"customs":5,"excise":0,"green":0,"vat":13},"848520":{"customs":5,"excise":0,"green":0,"vat":13},"848530":{"customs":5,"excise":0,"green":0,"vat":13},"848580":{"customs":5,"excise":0,"green":0,"vat":13},"848590":{"customs":5,"excise":0,"green":0,"vat":13},"848610":{"customs":20,"excise":5,"green":0,"vat":13},"848620":{"customs":20,"excise":5,"green":0,"vat":13},"848630":{"customs":20,"excise":5,"green":0,"vat":13},"848640":{"customs":20,"excise":5,"green":0,"vat":13},"848690":{"customs":20,"excise":5,"green":0,"vat":13},"848710":{"customs":5,"excise":0,"green":0,"vat":13},"848790":{"customs":5,"excise":0,"green":0,"vat":13},"850110":{"customs":7.25,"excise":0,"green":0,"vat":13},"850120":{"customs":7.25,"excise":0,"green":0,"vat":13},"850131":{"customs":7.25,"excise":0,"green":0,"vat":13},"850132":{"customs":7.25,"excise":0,"green":0,"vat":13},"850133":{"customs":7.25,"excise":0,"green":0,"vat":13},"850134":{"customs":7.25,"excise":0,"green":0,"vat":13},"850140":{"customs":7.25,"excise":0,"green":0,"vat":13},"850151":{"customs":7.25,"excise":0,"green":0,"vat":13},"850152":{"customs":7.25,"excise":0,"green":0,"vat":13},"850153":{"customs":7.25,"excise":0,"green":0,"vat":13},"850161":{"customs":7.25,"excise":0,"green":0,"vat":13},"850162":{"customs":7.25,"excise":0,"green":0,"vat":13},"850163":{"customs":7.25,"excise":0,"green":0,"vat":13},"850164":{"customs":7.25,"excise":0,"green":0,"vat":13},"850171":{"customs":7.25,"excise":0,"green":0,"vat":13},"850172":{"customs":7.25,"excise":0,"green":0,"vat":13},"850180":{"customs":7.25,"excise":0,"green":0,"vat":13},"850211":{"customs":7.25,"excise":0,"green":0,"vat":13},"850212":{"customs":5,"excise":0,"green":0,"vat":13},"850213":{"customs":5,"excise":0,"green":0,"vat":13},"850220":{"customs":7.25,"excise":0,"green":0,"vat":13},"850231":{"customs":7.25,"excise":0,"green":0,"vat":13},"850239":{"customs":7.25,"excise":0,"green":0,"vat":13},"850240":{"customs":7.25,"excise":0,"green":0,"vat":13},"850300":{"customs":5,"excise":0,"green":0,"vat":13},"850410":{"customs":15,"excise":0,"green":0,"vat":13},"850421":{"customs":15,"excise":0,"green":0,"vat":13},"850422":{"customs":15,"excise":0,"green":0,"vat":13},"850423":{"customs":15,"excise":0,"green":0,"vat":13},"850431":{"customs":15,"excise":0,"green":0,"vat":13},"850432":{"customs":15,"excise":0,"green":0,"vat":13},"850433":{"customs":15,"excise":0,"green":0,"vat":13},"850434":{"customs":15,"excise":0,"green":0,"vat":13},"850440":{"customs":10,"excise":0,"green":0,"vat":13},"850450":{"customs":15,"excise":0,"green":0,"vat":13},"850490":{"customs":5,"excise":0,"green":0,"vat":13},"850511":{"customs":6,"excise":0,"green":0,"vat":13},"850519":{"customs":6,"excise":0,"green":0,"vat":13},"850520":{"customs":6,"excise":0,"green":0,"vat":13},"850590":{"customs":6,"excise":0,"green":0,"vat":13},"850610":{"customs":30,"excise":0,"green":0,"vat":13},"850630":{"customs":30,"excise":0,"green":0,"vat":13},"850640":{"customs":30,"excise":0,"green":0,"vat":13},"850650":{"customs":30,"excise":0,"green":0,"vat":13},"850660":{"customs":30,"excise":0,"green":0,"vat":13},"850680":{"customs":30,"excise":0,"green":0,"vat":13},"850690":{"customs":15,"excise":0,"green":0,"vat":13},"850710":{"customs":15,"excise":15,"green":15,"vat":13},"850720":{"customs":15,"excise":15,"green":15,"vat":13},"850730":{"customs":20,"excise":10,"green":10,"vat":13},"850750":{"customs":20,"excise":10,"green":10,"vat":13},"850760":{"customs":20,"excise":5,"green":5,"vat":13},"850780":{"customs":15,"excise":15,"green":15,"vat":13},"850790":{"customs":10,"excise":0,"green":0,"vat":13},"850811":{"customs":7.25,"excise":5,"green":5,"vat":13},"850819":{"customs":7.25,"excise":5,"green":5,"vat":13},"850860":{"customs":7.25,"excise":5,"green":5,"vat":13},"850870":{"customs":7.25,"excise":5,"green":5,"vat":13},"850940":{"customs":7.25,"excise":0,"green":0,"vat":13},"850980":{"customs":7.25,"excise":0,"green":0,"vat":13},"850990":{"customs":7.25,"excise":0,"green":0,"vat":13},"851010":{"customs":15,"excise":0,"green":0,"vat":13},"851020":{"customs":15,"excise":0,"green":0,"vat":13},"851030":{"customs":15,"excise":0,"green":0,"vat":13},"851090":{"customs":15,"excise":0,"green":0,"vat":13},"851110":{"customs":7.25,"excise":5,"green":5,"vat":13},"851120":{"customs":7.25,"excise":0,"green":0,"vat":13},"851130":{"customs":7.25,"excise":5,"green":5,"vat":13},"851140":{"customs":7.25,"excise":5,"green":5,"vat":13},"851150":{"customs":7.25,"excise":5,"green":5,"vat":13},"851180":{"customs":7.25,"excise":5,"green":5,"vat":13},"851190":{"customs":7.25,"excise":0,"green":0,"vat":13},"851210":{"customs":7.25,"excise":5,"green":5,"vat":13},"851220":{"customs":7.25,"excise":5,"green":5,"vat":13},"851230":{"customs":7.25,"excise":5,"green":5,"vat":13},"851240":{"customs":7.25,"excise":5,"green":5,"vat":13},"851290":{"customs":7.25,"excise":5,"green":5,"vat":13},"851310":{"customs":7.25,"excise":5,"green":5,"vat":13},"851390":{"customs":6,"excise":0,"green":0,"vat":13},"851411":{"customs":20,"excise":5,"green":0,"vat":13},"851419":{"customs":20,"excise":5,"green":0,"vat":13},"851420":{"customs":20,"excise":5,"green":0,"vat":13},"851431":{"customs":20,"excise":5,"green":0,"vat":13},"851432":{"customs":20,"excise":5,"green":0,"vat":13},"851439":{"customs":20,"excise":5,"green":0,"vat":13},"851440":{"customs":7.25,"excise":0,"green":0,"vat":13},"851490":{"customs":20,"excise":5,"green":0,"vat":13},"851511":{"customs":5,"excise":0,"green":0,"vat":13},"851519":{"customs":5,"excise":0,"green":0,"vat":13},"851521":{"customs":5,"excise":0,"green":0,"vat":13},"851529":{"customs":5,"excise":0,"green":0,"vat":13},"851531":{"customs":5,"excise":0,"green":0,"vat":13},"851539":{"customs":5,"excise":0,"green":0,"vat":13},"851580":{"customs":5,"excise":0,"green":0,"vat":13},"851590":{"customs":5,"excise":0,"green":0,"vat":13},"851610":{"customs":7.25,"excise":0,"green":0,"vat":13},"851621":{"customs":7.25,"excise":0,"green":0,"vat":13},"851629":{"customs":7.25,"excise":0,"green":0,"vat":13},"851631":{"customs":7.25,"excise":0,"green":0,"vat":13},"851632":{"customs":7.25,"excise":0,"green":0,"vat":13},"851633":{"customs":7.25,"excise":0,"green":0,"vat":13},"851640":{"customs":7.25,"excise":0,"green":0,"vat":13},"851650":{"customs":7.25,"excise":0,"green":0,"vat":13},"851660":{"customs":1,"excise":0,"green":0,"vat":13},"851671":{"customs":7.25,"excise":0,"green":0,"vat":13},"851672":{"customs":7.25,"excise":0,"green":0,"vat":13},"851679":{"customs":7.25,"excise":0,"green":0,"vat":13},"851680":{"customs":7.25,"excise":0,"green":0,"vat":13},"851690":{"customs":5,"excise":0,"green":0,"vat":13},"851711":{"customs":20,"excise":5,"green":0,"vat":13},"851713":{"customs":0,"excise":5,"green":5,"vat":13},"851714":{"customs":0,"excise":5,"green":5,"vat":13},"851718":{"customs":20,"excise":5,"green":0,"vat":13},"851761":{"customs":0,"excise":5,"green":5,"vat":13},"851762":{"customs":0,"excise":15,"green":0,"vat":13},"851769":{"customs":0,"excise":5,"green":5,"vat":13},"851771":{"customs":0,"excise":10,"green":10,"vat":13},"851779":{"customs":0,"excise":10,"green":10,"vat":13},"851810":{"customs":0,"excise":15,"green":15,"vat":13},"851821":{"customs":5,"excise":10,"green":10,"vat":13},"851822":{"customs":5,"excise":10,"green":10,"vat":13},"851829":{"customs":0,"excise":15,"green":15,"vat":13},"851830":{"customs":5,"excise":10,"green":10,"vat":13},"851840":{"customs":5,"excise":10,"green":10,"vat":13},"851850":{"customs":5,"excise":10,"green":10,"vat":13},"851890":{"customs":5,"excise":0,"green":0,"vat":13},"851920":{"customs":7.25,"excise":0,"green":0,"vat":13},"851930":{"customs":7.25,"excise":0,"green":0,"vat":13},"851981":{"customs":7.25,"excise":0,"green":0,"vat":13},"851989":{"customs":7.25,"excise":0,"green":0,"vat":13},"852110":{"customs":10,"excise":0,"green":0,"vat":13},"852190":{"customs":10,"excise":0,"green":0,"vat":13},"852210":{"customs":6,"excise":0,"green":0,"vat":13},"852290":{"customs":6,"excise":0,"green":0,"vat":13},"852321":{"customs":5,"excise":5,"green":5,"vat":13},"852329":{"customs":0,"excise":10,"green":10,"vat":13},"852341":{"customs":0,"excise":10,"green":10,"vat":13},"852349":{"customs":0,"excise":10,"green":10,"vat":13},"852351":{"customs":0,"excise":10,"green":10,"vat":13},"852352":{"customs":0,"excise":10,"green":10,"vat":13},"852359":{"customs":0,"excise":5,"green":10,"vat":13},"852380":{"customs":0,"excise":5,"green":5,"vat":13},"852411":{"customs":15,"excise":0,"green":0,"vat":13},"852412":{"customs":15,"excise":0,"green":0,"vat":13},"852419":{"customs":15,"excise":0,"green":0,"vat":13},"852491":{"customs":15,"excise":0,"green":0,"vat":13},"852492":{"customs":15,"excise":0,"green":0,"vat":13},"852499":{"customs":15,"excise":0,"green":0,"vat":13},"852550":{"customs":5,"excise":0,"green":0,"vat":13},"852560":{"customs":0,"excise":5,"green":5,"vat":13},"852581":{"customs":0,"excise":5,"green":5,"vat":13},"852582":{"customs":0,"excise":5,"green":5,"vat":13},"852583":{"customs":0,"excise":5,"green":5,"vat":13},"852589":{"customs":0,"excise":5,"green":5,"vat":13},"852610":{"customs":5,"excise":0,"green":0,"vat":13},"852691":{"customs":7.25,"excise":0,"green":0,"vat":13},"852692":{"customs":7.25,"excise":0,"green":0,"vat":13},"852712":{"customs":7.25,"excise":0,"green":0,"vat":13},"852713":{"customs":7.25,"excise":0,"green":0,"vat":13},"852719":{"customs":7.25,"excise":0,"green":0,"vat":13},"852721":{"customs":7.25,"excise":0,"green":0,"vat":13},"852729":{"customs":7.25,"excise":0,"green":0,"vat":13},"852791":{"customs":7.25,"excise":0,"green":0,"vat":13},"852792":{"customs":7.25,"excise":0,"green":0,"vat":13},"852799":{"customs":7.25,"excise":0,"green":0,"vat":13},"852842":{"customs":20,"excise":5,"green":0,"vat":13},"852849":{"customs":30,"excise":0,"green":0,"vat":13},"852852":{"customs":5,"excise":0,"green":0,"vat":13},"852859":{"customs":30,"excise":0,"green":0,"vat":13},"852862":{"customs":0,"excise":10,"green":10,"vat":13},"852869":{"customs":10,"excise":0,"green":0,"vat":13},"852871":{"customs":15,"excise":0,"green":0,"vat":13},"852872":{"customs":15,"excise":10,"green":10,"vat":13},"852873":{"customs":15,"excise":0,"green":0,"vat":13},"852910":{"customs":6,"excise":0,"green":0,"vat":13},"852990":{"customs":0,"excise":10,"green":10,"vat":13},"853010":{"customs":7.25,"excise":0,"green":0,"vat":13},"853080":{"customs":7.25,"excise":0,"green":0,"vat":13},"853090":{"customs":7.25,"excise":0,"green":0,"vat":13},"853110":{"customs":7.25,"excise":0,"green":0,"vat":13},"853120":{"customs":0,"excise":10,"green":10,"vat":13},"853180":{"customs":7.25,"excise":0,"green":0,"vat":13},"853190":{"customs":0,"excise":10,"green":10,"vat":13},"853210":{"customs":0,"excise":10,"green":10,"vat":13},"853221":{"customs":0,"excise":10,"green":10,"vat":13},"853222":{"customs":0,"excise":10,"green":10,"vat":13},"853223":{"customs":0,"excise":10,"green":10,"vat":13},"853224":{"customs":0,"excise":10,"green":10,"vat":13},"853225":{"customs":0,"excise":10,"green":10,"vat":13},"853229":{"customs":0,"excise":10,"green":10,"vat":13},"853230":{"customs":0,"excise":10,"green":10,"vat":13},"853290":{"customs":0,"excise":10,"green":10,"vat":13},"853310":{"customs":0,"excise":10,"green":10,"vat":13},"853321":{"customs":0,"excise":10,"green":10,"vat":13},"853329":{"customs":0,"excise":10,"green":10,"vat":13},"853331":{"customs":0,"excise":10,"green":10,"vat":13},"853339":{"customs":0,"excise":10,"green":10,"vat":13},"853340":{"customs":0,"excise":10,"green":10,"vat":13},"853390":{"customs":0,"excise":10,"green":10,"vat":13},"853400":{"customs":0,"excise":10,"green":10,"vat":13},"853510":{"customs":7.25,"excise":0,"green":0,"vat":13},"853521":{"customs":7.25,"excise":0,"green":0,"vat":13},"853529":{"customs":7.25,"excise":0,"green":0,"vat":13},"853530":{"customs":7.25,"excise":0,"green":0,"vat":13},"853540":{"customs":7.25,"excise":0,"green":0,"vat":13},"853590":{"customs":7.25,"excise":0,"green":0,"vat":13},"853610":{"customs":15,"excise":0,"green":0,"vat":13},"853620":{"customs":15,"excise":0,"green":0,"vat":13},"853630":{"customs":15,"excise":0,"green":0,"vat":13},"853641":{"customs":15,"excise":0,"green":0,"vat":13},"853649":{"customs":15,"excise":0,"green":0,"vat":13},"853650":{"customs":0,"excise":15,"green":15,"vat":13},"853661":{"customs":15,"excise":0,"green":0,"vat":13},"853669":{"customs":0,"excise":15,"green":15,"vat":13},"853670":{"customs":15,"excise":0,"green":0,"vat":13},"853690":{"customs":0,"excise":15,"green":15,"vat":13},"853710":{"customs":6,"excise":0,"green":0,"vat":13},"853720":{"customs":6,"excise":0,"green":0,"vat":13},"853810":{"customs":6,"excise":0,"green":0,"vat":13},"853890":{"customs":6,"excise":0,"green":0,"vat":13},"853910":{"customs":20,"excise":0,"green":0,"vat":13},"853921":{"customs":20,"excise":0,"green":0,"vat":13},"853922":{"customs":20,"excise":0,"green":0,"vat":13},"853929":{"customs":20,"excise":0,"green":0,"vat":13},"853931":{"customs":20,"excise":0,"green":0,"vat":13},"853932":{"customs":20,"excise":0,"green":0,"vat":13},"853939":{"customs":20,"excise":0,"green":0,"vat":13},"853941":{"customs":20,"excise":0,"green":0,"vat":13},"853949":{"customs":20,"excise":0,"green":0,"vat":13},"853951":{"customs":20,"excise":0,"green":0,"vat":13},"853952":{"customs":20,"excise":0,"green":0,"vat":13},"853990":{"customs":10,"excise":0,"green":0,"vat":13},"854011":{"customs":10,"excise":5,"green":5,"vat":13},"854012":{"customs":5,"excise":0,"green":0,"vat":13},"854020":{"customs":7.25,"excise":0,"green":0,"vat":13},"854040":{"customs":7.25,"excise":0,"green":0,"vat":13},"854060":{"customs":7.25,"excise":0,"green":0,"vat":13},"854071":{"customs":7.25,"excise":0,"green":0,"vat":13},"854079":{"customs":7.25,"excise":0,"green":0,"vat":13},"854081":{"customs":7.25,"excise":0,"green":0,"vat":13},"854089":{"customs":7.25,"excise":0,"green":0,"vat":13},"854091":{"customs":7.25,"excise":0,"green":0,"vat":13},"854099":{"customs":7.25,"excise":0,"green":0,"vat":13},"854110":{"customs":20,"excise":5,"green":0,"vat":13},"854121":{"customs":20,"excise":5,"green":0,"vat":13},"854129":{"customs":20,"excise":5,"green":0,"vat":13},"854130":{"customs":20,"excise":5,"green":0,"vat":13},"854141":{"customs":20,"excise":5,"green":0,"vat":13},"854142":{"customs":20,"excise":5,"green":0,"vat":13},"854143":{"customs":20,"excise":5,"green":0,"vat":13},"854149":{"customs":20,"excise":5,"green":0,"vat":13},"854151":{"customs":15,"excise":0,"green":0,"vat":13},"854159":{"customs":15,"excise":0,"green":0,"vat":13},"854160":{"customs":20,"excise":5,"green":0,"vat":13},"854190":{"customs":20,"excise":5,"green":0,"vat":13},"854231":{"customs":20,"excise":5,"green":0,"vat":13},"854232":{"customs":20,"excise":5,"green":0,"vat":13},"854233":{"customs":20,"excise":5,"green":0,"vat":13},"854239":{"customs":20,"excise":5,"green":0,"vat":13},"854290":{"customs":20,"excise":5,"green":0,"vat":13},"854310":{"customs":6,"excise":0,"green":0,"vat":13},"854320":{"customs":6,"excise":0,"green":0,"vat":13},"854330":{"customs":20,"excise":5,"green":0,"vat":13},"854340":{"customs":5,"excise":60,"green":60,"vat":13},"854370":{"customs":5,"excise":5,"green":5,"vat":13},"854390":{"customs":5,"excise":60,"green":0,"vat":13},"854411":{"customs":15,"excise":0,"green":0,"vat":13},"854419":{"customs":15,"excise":0,"green":0,"vat":13},"854420":{"customs":15,"excise":0,"green":0,"vat":13},"854430":{"customs":15,"excise":0,"green":0,"vat":13},"854442":{"customs":0,"excise":15,"green":15,"vat":13},"854449":{"customs":0,"excise":15,"green":15,"vat":13},"854460":{"customs":15,"excise":0,"green":0,"vat":13},"854470":{"customs":0,"excise":15,"green":15,"vat":13},"854511":{"customs":5,"excise":0,"green":0,"vat":13},"854519":{"customs":5,"excise":0,"green":0,"vat":13},"854520":{"customs":5,"excise":0,"green":0,"vat":13},"854590":{"customs":5,"excise":0,"green":0,"vat":13},"854610":{"customs":7.25,"excise":0,"green":0,"vat":13},"854620":{"customs":7.25,"excise":0,"green":0,"vat":13},"854690":{"customs":7.25,"excise":0,"green":0,"vat":13},"854710":{"customs":7.25,"excise":0,"green":0,"vat":13},"854720":{"customs":7.25,"excise":0,"green":0,"vat":13},"854790":{"customs":7.25,"excise":0,"green":0,"vat":13},"854800":{"customs":7.25,"excise":0,"green":0,"vat":13},"854911":{"customs":15,"excise":0,"green":0,"vat":13},"854912":{"customs":15,"excise":0,"green":0,"vat":13},"854913":{"customs":15,"excise":0,"green":0,"vat":13},"854914":{"customs":15,"excise":0,"green":0,"vat":13},"854919":{"customs":15,"excise":0,"green":0,"vat":13},"854921":{"customs":15,"excise":0,"green":0,"vat":13},"854929":{"customs":15,"excise":0,"green":0,"vat":13},"854931":{"customs":15,"excise":0,"green":0,"vat":13},"854939":{"customs":15,"excise":0,"green":0,"vat":13},"854991":{"customs":15,"excise":0,"green":0,"vat":13},"854999":{"customs":15,"excise":0,"green":0,"vat":13},"870110":{"customs":5,"excise":0,"green":0,"vat":13},"870121":{"customs":5,"excise":0,"green":0,"vat":13},"870122":{"customs":5,"excise":0,"green":0,"vat":13},"870123":{"customs":5,"excise":0,"green":0,"vat":13},"870124":{"customs":5,"excise":0,"green":0,"vat":13},"870129":{"customs":5,"excise":0,"green":0,"vat":13},"870130":{"customs":5,"excise":0,"green":0,"vat":13},"870191":{"customs":5,"excise":0,"green":0,"vat":13},"870192":{"customs":5,"excise":0,"green":0,"vat":13},"870193":{"customs":5,"excise":0,"green":0,"vat":13},"870194":{"customs":5,"excise":0,"green":0,"vat":13},"870195":{"customs":5,"excise":0,"green":0,"vat":13},"870210":{"customs":30,"excise":5,"green":0,"vat":13},"870220":{"customs":30,"excise":5,"green":0,"vat":13},"870230":{"customs":30,"excise":5,"green":0,"vat":13},"870240":{"customs":10,"excise":0,"green":0,"vat":13},"870290":{"customs":30,"excise":5,"green":0,"vat":13},"870310":{"customs":30,"excise":60,"green":0,"vat":13},"870321":{"customs":30,"excise":55,"green":0,"vat":13},"870322":{"customs":80,"excise":65,"green":0,"vat":13},"870323":{"customs":80,"excise":75,"green":0,"vat":13},"870324":{"customs":80,"excise":0,"green":0,"vat":13},"870331":{"customs":80,"excise":60,"green":0,"vat":13},"870332":{"customs":80,"excise":75,"green":0,"vat":13},"870333":{"customs":80,"excise":0,"green":0,"vat":13},"870340":{"customs":80,"excise":60,"green":0,"vat":13},"870350":{"customs":80,"excise":60,"green":0,"vat":13},"870360":{"customs":80,"excise":60,"green":0,"vat":13},"870370":{"customs":80,"excise":60,"green":0,"vat":13},"870380":{"customs":10,"excise":0,"green":0,"vat":13},"870390":{"customs":80,"excise":60,"green":0,"vat":13},"870410":{"customs":30,"excise":5,"green":0,"vat":13},"870421":{"customs":40,"excise":60,"green":0,"vat":13},"870422":{"customs":40,"excise":60,"green":0,"vat":13},"870423":{"customs":5,"excise":5,"green":0,"vat":13},"870431":{"customs":40,"excise":60,"green":0,"vat":13},"870432":{"customs":40,"excise":60,"green":0,"vat":13},"870441":{"customs":40,"excise":60,"green":0,"vat":13},"870442":{"customs":40,"excise":60,"green":0,"vat":13},"870443":{"customs":5,"excise":5,"green":0,"vat":13},"870451":{"customs":40,"excise":60,"green":0,"vat":13},"870452":{"customs":40,"excise":60,"green":0,"vat":13},"870460":{"customs":1,"excise":0,"green":0,"vat":13},"870490":{"customs":30,"excise":5,"green":0,"vat":13},"870510":{"customs":6,"excise":0,"green":0,"vat":13},"870520":{"customs":6,"excise":0,"green":0,"vat":13},"870530":{"customs":1,"excise":0,"green":0,"vat":13},"870540":{"customs":6,"excise":0,"green":0,"vat":13},"870590":{"customs":5,"excise":0,"green":0,"vat":13},"870600":{"customs":30,"excise":0,"green":0,"vat":13},"870710":{"customs":7.25,"excise":5,"green":0,"vat":13},"870790":{"customs":7.25,"excise":5,"green":0,"vat":13},"870810":{"customs":20,"excise":0,"green":0,"vat":13},"870821":{"customs":20,"excise":0,"green":0,"vat":13},"870822":{"customs":20,"excise":0,"green":0,"vat":13},"870829":{"customs":20,"excise":0,"green":0,"vat":13},"870830":{"customs":20,"excise":0,"green":0,"vat":13},"870840":{"customs":20,"excise":0,"green":0,"vat":13},"870850":{"customs":20,"excise":0,"green":0,"vat":13},"870870":{"customs":20,"excise":0,"green":0,"vat":13},"870880":{"customs":20,"excise":0,"green":0,"vat":13},"870891":{"customs":20,"excise":0,"green":0,"vat":13},"870892":{"customs":20,"excise":0,"green":0,"vat":13},"870893":{"customs":20,"excise":0,"green":0,"vat":13},"870894":{"customs":20,"excise":0,"green":0,"vat":13},"870895":{"customs":20,"excise":0,"green":0,"vat":13},"870899":{"customs":20,"excise":0,"green":0,"vat":13},"870911":{"customs":9.5,"excise":0,"green":0,"vat":13},"870919":{"customs":9.5,"excise":0,"green":0,"vat":13},"870990":{"customs":7.25,"excise":0,"green":0,"vat":13},"871000":{"customs":9.5,"excise":0,"green":0,"vat":13},"871110":{"customs":30,"excise":40,"green":0,"vat":13},"871120":{"customs":30,"excise":40,"green":0,"vat":13},"871130":{"customs":80,"excise":60,"green":0,"vat":13},"871140":{"customs":80,"excise":100,"green":0,"vat":13},"871150":{"customs":80,"excise":100,"green":0,"vat":13},"871160":{"customs":10,"excise":0,"green":2.5,"vat":13},"871190":{"customs":30,"excise":40,"green":0,"vat":13},"871200":{"customs":20,"excise":5,"green":0,"vat":13},"871310":{"customs":5,"excise":0,"green":0,"vat":13},"871390":{"customs":5,"excise":0,"green":0,"vat":13},"871410":{"customs":20,"excise":0,"green":0,"vat":13},"871420":{"customs":5,"excise":0,"green":0,"vat":13},"871491":{"customs":5,"excise":0,"green":0,"vat":13},"871492":{"customs":5,"excise":0,"green":0,"vat":13},"871493":{"customs":5,"excise":0,"green":0,"vat":13},"871494":{"customs":5,"excise":0,"green":0,"vat":13},"871495":{"customs":5,"excise":0,"green":0,"vat":13},"871496":{"customs":5,"excise":0,"green":0,"vat":13},"871499":{"customs":5,"excise":0,"green":0,"vat":13},"871500":{"customs":5,"excise":0,"green":0,"vat":13},"871610":{"customs":7.25,"excise":0,"green":0,"vat":13},"871620":{"customs":7.25,"excise":0,"green":0,"vat":13},"871631":{"customs":7.25,"excise":0,"green":0,"vat":13},"871639":{"customs":7.25,"excise":0,"green":0,"vat":13},"871640":{"customs":7.25,"excise":0,"green":0,"vat":13},"871680":{"customs":7.25,"excise":0,"green":0,"vat":13},"871690":{"customs":5,"excise":0,"green":0,"vat":13},"900110":{"customs":5,"excise":0,"green":0,"vat":13},"900120":{"customs":5,"excise":0,"green":0,"vat":13},"900130":{"customs":9.5,"excise":0,"green":0,"vat":13},"900140":{"customs":5,"excise":0,"green":0,"vat":13},"900150":{"customs":5,"excise":0,"green":0,"vat":13},"900190":{"customs":5,"excise":0,"green":0,"vat":13},"900211":{"customs":5,"excise":0,"green":0,"vat":13},"900219":{"customs":5,"excise":0,"green":0,"vat":13},"900220":{"customs":5,"excise":0,"green":0,"vat":13},"900290":{"customs":5,"excise":0,"green":0,"vat":13},"900311":{"customs":6,"excise":0,"green":0,"vat":13},"900319":{"customs":6,"excise":0,"green":0,"vat":13},"900390":{"customs":6,"excise":0,"green":0,"vat":13},"900410":{"customs":7.25,"excise":0,"green":0,"vat":13},"900490":{"customs":7.25,"excise":0,"green":0,"vat":13},"900510":{"customs":7.25,"excise":0,"green":0,"vat":13},"900580":{"customs":7.25,"excise":0,"green":0,"vat":13},"900590":{"customs":7.25,"excise":0,"green":0,"vat":13},"900630":{"customs":5,"excise":0,"green":0,"vat":13},"900640":{"customs":5,"excise":0,"green":0,"vat":13},"900653":{"customs":5,"excise":0,"green":0,"vat":13},"900659":{"customs":5,"excise":0,"green":0,"vat":13},"900661":{"customs":5,"excise":0,"green":0,"vat":13},"900669":{"customs":5,"excise":0,"green":0,"vat":13},"900691":{"customs":5,"excise":0,"green":0,"vat":13},"900699":{"customs":5,"excise":0,"green":0,"vat":13},"900710":{"customs":5,"excise":0,"green":0,"vat":13},"900720":{"customs":10,"excise":0,"green":0,"vat":13},"900791":{"customs":5,"excise":0,"green":0,"vat":13},"900792":{"customs":5,"excise":0,"green":0,"vat":13},"900850":{"customs":10,"excise":0,"green":0,"vat":13},"900890":{"customs":5,"excise":0,"green":0,"vat":13},"901010":{"customs":6,"excise":0,"green":0,"vat":13},"901050":{"customs":6,"excise":0,"green":0,"vat":13},"901060":{"customs":6,"excise":0,"green":0,"vat":13},"901090":{"customs":0,"excise":10,"green":10,"vat":13},"901110":{"customs":0,"excise":5,"green":5,"vat":13},"901120":{"customs":0,"excise":5,"green":5,"vat":13},"901180":{"customs":5,"excise":0,"green":0,"vat":13},"901190":{"customs":0,"excise":5,"green":5,"vat":13},"901210":{"customs":0,"excise":5,"green":5,"vat":13},"901290":{"customs":0,"excise":5,"green":5,"vat":13},"901310":{"customs":5,"excise":0,"green":0,"vat":13},"901320":{"customs":5,"excise":0,"green":0,"vat":13},"901380":{"customs":5,"excise":0,"green":0,"vat":13},"901390":{"customs":5,"excise":0,"green":0,"vat":13},"901410":{"customs":5,"excise":0,"green":0,"vat":13},"901420":{"customs":5,"excise":0,"green":0,"vat":13},"901480":{"customs":5,"excise":0,"green":0,"vat":13},"901490":{"customs":5,"excise":0,"green":0,"vat":13},"901510":{"customs":5,"excise":0,"green":0,"vat":13},"901520":{"customs":5,"excise":0,"green":0,"vat":13},"901530":{"customs":5,"excise":0,"green":0,"vat":13},"901540":{"customs":5,"excise":0,"green":0,"vat":13},"901580":{"customs":5,"excise":0,"green":0,"vat":13},"901590":{"customs":5,"excise":0,"green":0,"vat":13},"901600":{"customs":5,"excise":0,"green":0,"vat":13},"901710":{"customs":5,"excise":0,"green":0,"vat":13},"901720":{"customs":0,"excise":5,"green":5,"vat":13},"901730":{"customs":5,"excise":0,"green":0,"vat":13},"901780":{"customs":5,"excise":0,"green":0,"vat":13},"901790":{"customs":0,"excise":5,"green":5,"vat":13},"901811":{"customs":5,"excise":0,"green":0,"vat":13},"901812":{"customs":5,"excise":0,"green":0,"vat":13},"901813":{"customs":5,"excise":0,"green":0,"vat":13},"901814":{"customs":5,"excise":0,"green":0,"vat":13},"901819":{"customs":5,"excise":0,"green":0,"vat":13},"901820":{"customs":5,"excise":0,"green":0,"vat":13},"901831":{"customs":5,"excise":0,"green":0,"vat":13},"901832":{"customs":5,"excise":0,"green":0,"vat":13},"901839":{"customs":5,"excise":0,"green":0,"vat":13},"901841":{"customs":5,"excise":0,"green":0,"vat":13},"901849":{"customs":5,"excise":0,"green":0,"vat":13},"901850":{"customs":5,"excise":0,"green":0,"vat":13},"901890":{"customs":5,"excise":0,"green":0,"vat":13},"901910":{"customs":5,"excise":0,"green":0,"vat":13},"901920":{"customs":5,"excise":0,"green":0,"vat":13},"902000":{"customs":5,"excise":0,"green":0,"vat":13},"902110":{"customs":20,"excise":5,"green":0,"vat":13},"902121":{"customs":5,"excise":0,"green":0,"vat":13},"902129":{"customs":5,"excise":0,"green":0,"vat":13},"902131":{"customs":20,"excise":5,"green":0,"vat":13},"902139":{"customs":20,"excise":5,"green":0,"vat":13},"902140":{"customs":5,"excise":0,"green":0,"vat":13},"902150":{"customs":5,"excise":0,"green":0,"vat":13},"902190":{"customs":5,"excise":0,"green":0,"vat":13},"902212":{"customs":5,"excise":0,"green":0,"vat":13},"902213":{"customs":5,"excise":0,"green":0,"vat":13},"902214":{"customs":5,"excise":0,"green":0,"vat":13},"902219":{"customs":5,"excise":0,"green":0,"vat":13},"902221":{"customs":5,"excise":0,"green":0,"vat":13},"902229":{"customs":5,"excise":0,"green":0,"vat":13},"902230":{"customs":5,"excise":0,"green":0,"vat":13},"902290":{"customs":5,"excise":0,"green":0,"vat":13},"902300":{"customs":5,"excise":0,"green":0,"vat":13},"902410":{"customs":5,"excise":0,"green":0,"vat":13},"902480":{"customs":5,"excise":0,"green":0,"vat":13},"902490":{"customs":5,"excise":0,"green":0,"vat":13},"902511":{"customs":5,"excise":0,"green":0,"vat":13},"902519":{"customs":5,"excise":0,"green":0,"vat":13},"902580":{"customs":5,"excise":0,"green":0,"vat":13},"902590":{"customs":5,"excise":0,"green":0,"vat":13},"902610":{"customs":0,"excise":5,"green":5,"vat":13},"902620":{"customs":0,"excise":5,"green":5,"vat":13},"902680":{"customs":20,"excise":5,"green":5,"vat":13},"902690":{"customs":0,"excise":5,"green":5,"vat":13},"902710":{"customs":5,"excise":0,"green":0,"vat":13},"902720":{"customs":20,"excise":5,"green":0,"vat":13},"902730":{"customs":5,"excise":0,"green":0,"vat":13},"902750":{"customs":20,"excise":5,"green":0,"vat":13},"902781":{"customs":5,"excise":0,"green":0,"vat":13},"902789":{"customs":20,"excise":5,"green":0,"vat":13},"902790":{"customs":5,"excise":0,"green":0,"vat":13},"902810":{"customs":6,"excise":0,"green":0,"vat":13},"902820":{"customs":6,"excise":0,"green":0,"vat":13},"902830":{"customs":6,"excise":0,"green":0,"vat":13},"902890":{"customs":5,"excise":0,"green":0,"vat":13},"902910":{"customs":6,"excise":0,"green":0,"vat":13},"902920":{"customs":6,"excise":0,"green":0,"vat":13},"902990":{"customs":5,"excise":0,"green":0,"vat":13},"903010":{"customs":5,"excise":0,"green":0,"vat":13},"903020":{"customs":5,"excise":0,"green":0,"vat":13},"903031":{"customs":5,"excise":0,"green":0,"vat":13},"903032":{"customs":5,"excise":0,"green":0,"vat":13},"903033":{"customs":5,"excise":0,"green":0,"vat":13},"903039":{"customs":5,"excise":0,"green":0,"vat":13},"903040":{"customs":0,"excise":5,"green":5,"vat":13},"903082":{"customs":5,"excise":0,"green":0,"vat":13},"903084":{"customs":5,"excise":0,"green":0,"vat":13},"903089":{"customs":5,"excise":0,"green":0,"vat":13},"903090":{"customs":0,"excise":5,"green":5,"vat":13},"903110":{"customs":5,"excise":0,"green":0,"vat":13},"903120":{"customs":5,"excise":0,"green":0,"vat":13},"903141":{"customs":20,"excise":5,"green":0,"vat":13},"903149":{"customs":5,"excise":0,"green":0,"vat":13},"903180":{"customs":5,"excise":0,"green":0,"vat":13},"903190":{"customs":5,"excise":0,"green":0,"vat":13},"903210":{"customs":7.25,"excise":0,"green":0,"vat":13},"903220":{"customs":7.25,"excise":0,"green":0,"vat":13},"903281":{"customs":5,"excise":0,"green":0,"vat":13},"903289":{"customs":7.25,"excise":0,"green":0,"vat":13},"903290":{"customs":5,"excise":0,"green":0,"vat":13},"903300":{"customs":5,"excise":0,"green":0,"vat":13},"68101910":{"customs":7.25,"excise":15,"green":15,"vat":13},"68101990":{"customs":7.25,"excise":15,"green":10,"vat":13},"85176210":{"customs":0,"excise":15,"green":15,"vat":13},"85176220":{"customs":0,"excise":15,"green":5,"vat":13},"85176230":{"customs":0,"excise":15,"green":5,"vat":13},"85176290":{"customs":0,"excise":15,"green":5,"vat":13},"85439010":{"customs":5,"excise":60,"green":60,"vat":13},"85439090":{"customs":5,"excise":60,"green":5,"vat":13},"87024010":{"customs":1,"excise":0,"green":2.5,"vat":13},"87024020":{"customs":10,"excise":0,"green":2.5,"vat":13},"87024041":{"customs":1,"excise":0,"green":5,"vat":13},"87024049":{"customs":1,"excise":0,"green":5,"vat":13},"87038011":{"customs":10,"excise":0,"green":2.5,"vat":13},"87038019":{"customs":10,"excise":0,"green":2.5,"vat":13},"87038091":{"customs":20,"excise":0,"green":20,"vat":13},"87038099":{"customs":5,"excise":0,"green":20,"vat":13},"87042110":{"customs":30,"excise":60,"green":0,"vat":13},"87042150":{"customs":5,"excise":60,"green":0,"vat":13},"87042210":{"customs":30,"excise":60,"green":0,"vat":13},"87042270":{"customs":5,"excise":60,"green":0,"vat":13},"87043110":{"customs":30,"excise":60,"green":0,"vat":13},"87043150":{"customs":5,"excise":60,"green":0,"vat":13},"87043210":{"customs":30,"excise":60,"green":0,"vat":13},"87043270":{"customs":5,"excise":60,"green":0,"vat":13},"87044110":{"customs":30,"excise":60,"green":0,"vat":13},"87044150":{"customs":5,"excise":60,"green":0,"vat":13},"87044210":{"customs":30,"excise":60,"green":0,"vat":13},"87044270":{"customs":5,"excise":60,"green":0,"vat":13},"87045110":{"customs":30,"excise":60,"green":0,"vat":13},"87045150":{"customs":5,"excise":60,"green":0,"vat":13},"87045210":{"customs":30,"excise":60,"green":0,"vat":13},"87045270":{"customs":5,"excise":60,"green":0,"vat":13},"87046010":{"customs":1,"excise":0,"green":2.5,"vat":13},"87046020":{"customs":1,"excise":0,"green":2.5,"vat":13},"87046031":{"customs":1,"excise":0,"green":5,"vat":13},"87046032":{"customs":1,"excise":0,"green":10,"vat":13},"87046041":{"customs":1,"excise":0,"green":5,"vat":13},"87046042":{"customs":1,"excise":0,"green":5,"vat":13},"87046049":{"customs":1,"excise":0,"green":5,"vat":13},"87046050":{"customs":1,"excise":0,"green":5,"vat":13},"87046061":{"customs":1,"excise":0,"green":2.5,"vat":13},"87046062":{"customs":1,"excise":0,"green":5,"vat":13},"87046069":{"customs":1,"excise":0,"green":5,"vat":13},"87046070":{"customs":1,"excise":0,"green":5,"vat":13},"87046090":{"customs":1,"excise":0,"green":5,"vat":13}};
+const WEIGHTS = {"nut":0.05,"bolt":0.08,"screw":0.05,"washer":0.02,"clip":0.03,"clamp":0.12,"retainer":0.05,"grommet":0.03,"plug":0.1,"stud":0.08,"rivet":0.02,"pin":0.06,"circlip":0.02,"spacer":0.08,"bush":0.15,"bushing":0.15,"gasket":0.15,"seal":0.12,"o-ring":0.02,"oil seal":0.1,"gasket set":0.6,"gasket kit":0.6,"oil filter":0.35,"air filter":0.6,"fuel filter":0.4,"cabin filter":0.3,"ac filter":0.3,"transmission filter":0.4,"filter":0.5,"spark plug":0.08,"glow plug":0.1,"sensor":0.25,"switch":0.2,"relay":0.12,"fuse":0.02,"bulb":0.12,"wiper blade":0.35,"cable":0.5,"wire":0.4,"wiring harness":2.5,"ecu":0.8,"horn":0.7,"ignition coil":0.6,"alternator":6,"starter motor":5.5,"starter":5.5,"battery":14,"ac compressor":7,"compressor":7,"window motor":1.8,"brake pad":1.3,"brake shoe":1.6,"brake disc":5,"brake rotor":5,"brake drum":6,"brake caliper":3.5,"brake hose":0.3,"brake fluid":1.1,"master cylinder":1.5,"wheel cylinder":0.6,"timing belt":0.5,"timing belt kit":2.2,"timing chain":1.2,"timing chain kit":2.6,"v-belt":0.35,"belt":0.5,"water pump":2,"fuel pump":1.6,"oil pump":2.2,"cylinder head":10,"piston":0.9,"piston ring":0.2,"connecting rod":1.2,"valve":0.15,"camshaft":5,"crankshaft":14,"turbocharger":6,"engine mounting":1.4,"engine oil":3.6,"radiator":6.5,"condenser":5,"intercooler":4.5,"thermostat":0.25,"radiator hose":0.4,"radiator fan":2.2,"coolant":3.6,"expansion tank":0.6,"clutch kit":7.5,"clutch plate":2.6,"clutch cover":3.2,"release bearing":0.5,"flywheel":8,"gearbox":32,"differential":18,"drive shaft":9,"cv joint":2.4,"axle":12,"shock absorber":3.2,"strut":4.2,"coil spring":3.4,"leaf spring":11,"suspension arm":3,"control arm":3,"ball joint":0.6,"tie rod":0.8,"steering rack":7,"wheel bearing":1.2,"wheel hub":3,"stabilizer link":0.4,"bumper":8,"bonnet":12,"hood":12,"tailgate":14,"fender":5,"door panel":9,"mirror":1.2,"wing mirror":1.2,"grille":1.8,"headlamp":3,"headlight":3,"tail lamp":1.8,"fog lamp":0.9,"windscreen":12,"windshield":12,"glass":7,"seat":9,"wheel rim":8.5,"alloy wheel":9,"floor mat":2.5,"mud flap":0.5,"exhaust pipe":4.5,"silencer":5.5,"muffler":5.5,"catalytic converter":4,"brake oil":1.1,"lubricant":3.6,"grease":0.6};
+const DEFAULT_KG = 1.5;
+
+// hsn_freight_map recovered from the old project (18 rows, longest prefix wins)
+const FREIGHT_MAP = [
+  ['8507','HAZ'],['8421','BULK'],['8483','BULK'],['8484','BULK'],['8544','BULK'],
+  ['8707','BULK'],['7308','BULK'],
+  ['27','HAZ'],['34','HAZ'],['38','HAZ'],
+  ['40','BULK'],['59','BULK'],['70','BULK'],
+  ['73','STD'],['84','STD'],['85','STD'],['87','STD'],['90','STD'],
+];
+/* Freight as a percentage of goods value, by class AND by mode.
+ *
+ * ROAD is the original B2B chatbot band set, calibrated on that catalogue's mix.
+ * COURIER and AIR are the D2C additions — a boodmo customer who wants a part
+ * this week pays for the speed.
+ *
+ * null means "no rate supplied". It is not zero. A null shows as a warning and
+ * charges nothing, so a missing rate is visible rather than quietly free.
+ */
+const CLASS_PCT_BY_MODE = {
+  ROAD:    { STD: 4,  BULK: 9,  LIQ: 10,   HAZ: 12 },
+  COURIER: { STD: 8,  BULK: 18, LIQ: 10,   HAZ: 24 },
+  AIR:     { STD: 12, BULK: 27, LIQ: null, HAZ: 36 },
+};
+const CLASSES = ['STD','BULK','LIQ','HAZ'];
+const MODES = ['ROAD','COURIER','AIR'];
+const MODE_LABEL = { ROAD:'Normal', COURIER:'Courier', AIR:'Air' };
+
+// carriage rules, lifted from pricing.js DEFAULTS.carriage
+const CARRIAGE = {
+  AIR:{ maxKgPerPiece:32, hs:['8507','3603','2805'],
+        kw:['battery','batteries','accumulator','lithium','airbag','air bag','inflator',
+            'seat belt pretensioner','pretensioner','fire extinguisher','aerosol','paint',
+            'thinner','solvent','petrol','diesel','fuel','lpg','cng','gas cylinder',
+            'refrigerant','r134','shock absorber gas','nitrogen'] },
+  COURIER:{ maxKgPerPiece:30, hs:['8507'],
+        kw:['battery','batteries','accumulator','lithium','aerosol','airbag'] },
+  ROAD:{ maxKgPerPiece:null, hs:[], kw:[] },
+};
+
+const $ = id => document.getElementById(id);
+const digits = s => String(s||'').replace(/\D/g,'');
+const npr = n => 'NPR ' + n.toLocaleString('en-IN',{maximumFractionDigits:2});
+const n2  = n => Math.round(n*100)/100;
+
+// Mirrors lookupTariff() in server/src/data/nepalTariff.js: 8-digit exact, then
+// the 6-digit parent. Anything shorter than 6 digits cannot match.
+//
+// FALLBACK. When nothing matches we fall back to the HS 8708 rate — 20% customs,
+// no excise, no green tax, 13% VAT — which is also what the server's
+// duty.defaultRate does today. It is a guess, and the UI says so on every screen
+// it touches. Real rates in this table run from 0% to 30% customs with excise and
+// green tax up to 15% each, so an assumed line is for sizing a deal in a meeting,
+// never for quoting a customer.
+const FALLBACK_HS = '870830';
+
+function lookupTariff(hs){
+  const d = digits(hs);
+  if (d.length>=8 && TARIFF[d.slice(0,8)]) return {...TARIFF[d.slice(0,8)], matched:d.slice(0,8), level:8};
+  if (d.length>=6 && TARIFF[d.slice(0,6)]) return {...TARIFF[d.slice(0,6)], matched:d.slice(0,6), level:6};
+  if (USE_FALLBACK) return {...TARIFF[FALLBACK_HS], matched:FALLBACK_HS, level:0, assumed:true};
+  return null;
+}
+
+/** Every tariff line under a prefix, for the browser panel. */
+function browseHs(prefix){
+  const p = digits(prefix);
+  if (!p) return [];
+  return Object.keys(TARIFF).filter(k=>k.startsWith(p)).sort()
+    .map(k=>({code:k, ...TARIFF[k], cls:freightClass(k)}));
+}
+function freightClass(hs){
+  const d = digits(hs);
+  let best=null, bl=0;
+  for (const [p,c] of FREIGHT_MAP) if (d.startsWith(p) && p.length>bl){ best=c; bl=p.length; }
+  return best;
+}
+function estimateWeightKg(name){
+  const hay = String(name||'').toLowerCase();
+  let best=null, bl=0;
+  for (const t in WEIGHTS) if (hay.includes(t) && t.length>bl){ best=WEIGHTS[t]; bl=t.length; }
+  return best===null ? {kg:DEFAULT_KG, term:'default'} : {kg:best, term:'"'+Object.keys(WEIGHTS).find(t=>t.length===bl&&hay.includes(t))+'"'};
+}
+function carriageBlock(name, hs, kgPiece, mode){
+  const r = CARRIAGE[mode]; if(!r) return null;
+  const d = digits(hs), hay = String(name||'').toLowerCase();
+  const hit = r.hs.find(p=>d.startsWith(p));
+  if (hit) return {why:'HS '+hit+' is restricted'};
+  const kw = r.kw.find(w=>hay.includes(w));
+  if (kw) return {why:'"'+kw+'" is restricted'};
+  if (r.maxKgPerPiece && kgPiece > r.maxKgPerPiece) return {why:kgPiece.toFixed(1)+' kg exceeds the '+r.maxKgPerPiece+' kg piece limit'};
+  return null;
+}
+
+function readInputs(){
+  const hsn = $('hsn').value;
+  const name = $('pname').value;
+  const est = estimateWeightKg(name);
+  const manual = parseFloat($('wkg').value);
+  const usingEst = !(manual>0);
+  return {
+    priceInr:+$('price').value||0, hsn, gst:+$('gst').value||0, qty:Math.max(1,+$('qty').value||1),
+    name, wkg: usingEst ? est.kg : manual, usingEst, estTerm:est.term,
+    mode:MODE, fx:+$('fx').value||1.6, gp:(+$('gp').value||0)/100,
+    buffer:+$('buffer').value||1, rounding:+$('rounding').value||1,
+    rate:{ROAD:+$('rROAD').value||0,COURIER:+$('rCOURIER').value||0,AIR:+$('rAIR').value||0},
+    min:{ROAD:+$('mROAD').value||0,COURIER:+$('mCOURIER').value||0,AIR:+$('mAIR').value||0},
+    fixGst:$('fixGst').checked, fixMargin:$('fixMargin').checked,
+    freightModel:$('fmodel').value, classPct:readPctGrid(),
+    e:{freight:$('eFreight').checked,ins:$('eIns').checked,duty:$('eDuty').checked,
+       excise:$('eExcise').checked,green:$('eGreen').checked,vat:$('eVat').checked,margin:$('eMargin').checked},
+    exOnCif:$('exOnCif').checked, vatOnCif:$('vatOnCif').checked,
+  };
+}
+
+// The engine. Order mirrors priceOrder() in pricing.js.
+function compute(i, opt){
+  const o = Object.assign({fixGst:i.fixGst, fixMargin:i.fixMargin, mode:i.mode, stages:true}, opt||{});
+  const t = lookupTariff(i.hsn);
+  const cls = freightClass(i.hsn);
+  const steps = [];
+
+  const gross = i.priceInr * i.qty;
+  const netInr = o.fixGst ? gross/(1+i.gst/100) : gross;
+  const goods = netInr * i.fx;
+
+  let kg = 0, freight = 0, model='—', pctUsed=null, noRate=false;
+  const usedClass = cls || 'STD';
+  if (o.stages && i.e.freight){
+    kg = i.wkg * i.qty * i.buffer;
+    if (i.freightModel === 'pct'){
+      const p = i.classPct?.[o.mode]?.[usedClass];
+      if (p === null || p === undefined || p === ''){
+        noRate = true; freight = 0;
+        model = 'no % for '+usedClass+' by '+MODE_LABEL[o.mode].toLowerCase();
+      } else {
+        pctUsed = Number(p);
+        freight = goods * (pctUsed/100);
+        model = usedClass+' · '+pctUsed+'% of goods';
+      }
+    } else {
+      freight = Math.max(kg*i.rate[o.mode], i.min[o.mode]);
+      if (!i.rate[o.mode] && !i.min[o.mode]) noRate = true;
+      model = 'per kg';
+    }
+  }
+  const ins = (o.stages && i.e.ins) ? goods*0.01 : 0;
+  const cif = goods + freight + ins;
+
+  const rD = t? t.customs/100:0, rE = t? t.excise/100:0, rG = t? t.green/100:0, rV = t? t.vat/100:0;
+  const duty   = (o.stages && i.e.duty)   ? cif*rD : 0;
+  const exBase = i.exOnCif ? cif+duty : goods+duty;
+  const excise = (o.stages && i.e.excise) ? exBase*rE : 0;
+  const vatBase= i.vatOnCif ? cif+duty+excise : goods+duty+excise;
+  const vat    = (o.stages && i.e.vat)    ? vatBase*rV : 0;
+  const green  = (o.stages && i.e.green)  ? cif*rG : 0;
+
+  const landed = cif + duty + excise + green;           // ex-VAT direct cost
+  const marginBase = o.fixMargin ? landed : goods;
+  const margin = (o.stages && i.e.margin) ? marginBase*i.gp : 0;
+
+  const raw = cif + duty + excise + green + vat + margin;
+  const step = raw >= i.rounding*10 ? i.rounding : 1;
+  const total = Math.ceil(raw/step)*step;
+
+  steps.push({k:'gross', l:'Boodmo price × qty', b:'INR '+n2(gross), r:'× FX '+i.fx, v:gross*i.fx, on:true});
+  if (o.fixGst) steps.push({k:'gst', l:'less Indian GST', b:'÷ (1 + '+i.gst+'/100)', r:'−'+i.gst+'%', v:-(gross-netInr)*i.fx, on:true});
+  steps.push({k:'goods', l:'Net goods value', b:'', r:'', v:goods, sub:true});
+  steps.push({k:'freight', l:'Freight — '+MODE_LABEL[o.mode],
+    b: i.freightModel==='pct' ? model : n2(kg)+' kg chargeable',
+    r: i.freightModel==='pct' ? (pctUsed===null?'—':pctUsed+'%') : (i.rate[o.mode]+'/kg'),
+    v:freight, on:i.e.freight});
+  steps.push({k:'ins', l:'Insurance', b:'goods', r:'1%', v:ins, on:i.e.ins});
+  steps.push({k:'cif', l:'CIF value', b:'', r:'', v:cif, sub:true});
+  steps.push({k:'duty', l:'Customs duty', b:'CIF', r:(t?t.customs:'—')+'%', v:duty, on:i.e.duty});
+  steps.push({k:'excise',l:'Excise', b:i.exOnCif?'CIF + duty':'goods + duty', r:(t?t.excise:'—')+'%', v:excise, on:i.e.excise});
+  steps.push({k:'green', l:'Green tax', b:'CIF', r:(t?t.green:'—')+'%', v:green, on:i.e.green});
+  steps.push({k:'landed',l:'Landed cost (ex-VAT)', b:'', r:'', v:landed, sub:true});
+  steps.push({k:'margin',l:'Gross profit', b:o.fixMargin?'landed cost':'goods only', r:(i.gp*100)+'%', v:margin, on:i.e.margin});
+  steps.push({k:'vat', l:'VAT', b:i.vatOnCif?'CIF + duty + excise':'goods + duty + excise', r:(t?t.vat:'—')+'%', v:vat, on:i.e.vat});
+
+  return {t,cls,usedClass,kg,goods,freight,ins,cif,duty,excise,green,vat,margin,landed,raw,total,steps,
+          gstOut:(gross-netInr)*i.fx, model, marginBase, pctUsed, noRate};
+}
+
+let MODE='ROAD';
+let USE_FALLBACK=true;
+
+function buildPctGrid(){
+  $('pctBody').innerHTML = CLASSES.map(c=>
+    '<tr data-c="'+c+'"><td>'+c+'</td>'+MODES.map(m=>{
+      const v = CLASS_PCT_BY_MODE[m][c];
+      return '<td><input type="number" step="0.5" min="0" id="p_'+m+'_'+c+'" value="'+(v===null?'':v)+'" placeholder="—"></td>';
+    }).join('')+'</tr>').join('');
+  $('pctBody').querySelectorAll('input').forEach(el=>el.addEventListener('input',render));
+}
+function readPctGrid(){
+  const out={};
+  for(const m of MODES){ out[m]={}; for(const c of CLASSES){
+    const el=$('p_'+m+'_'+c); const raw=el?el.value:'';
+    out[m][c] = (raw==='' || raw===null) ? null : Number(raw);
+  }}
+  return out;
+}
+
+function renderHsBrowser(){
+  const q=$('hsq').value;
+  const box=$('hsResults');
+  const chapters=[...new Set(Object.keys(TARIFF).map(k=>k.slice(0,2)))].sort();
+  $('hsCoverage').textContent =
+    Object.keys(TARIFF).length+' lines across chapters '+chapters.join(', ')+
+    '. A code outside these chapters has no rate in the schedule.';
+  if(!digits(q)){ box.innerHTML='<div class="empty">Type a chapter or heading to list its rates.</div>'; return; }
+  const rows=browseHs(q);
+  if(!rows.length){ box.innerHTML='<div class="empty">Nothing under '+digits(q)+' in the FY 2083/84 schedule.</div>'; return; }
+  box.innerHTML='<table><thead><tr><th>HS</th><th>Customs</th><th>Excise</th><th>Green</th><th>VAT</th><th>Class</th></tr></thead><tbody>'+
+    rows.slice(0,200).map(r=>'<tr data-hs="'+r.code+'"><td>'+r.code+'</td><td>'+r.customs+'</td><td>'+r.excise+
+      '</td><td>'+r.green+'</td><td>'+r.vat+'</td><td>'+(r.cls?'<span class="pill '+r.cls.toLowerCase()+'">'+r.cls+'</span>':'—')+'</td></tr>').join('')+
+    '</tbody></table>'+(rows.length>200?'<div class="empty">'+(rows.length-200)+' more — narrow the prefix.</div>':'');
+  box.querySelectorAll('tbody tr').forEach(tr=>tr.addEventListener('click',()=>{
+    $('hsn').value=tr.dataset.hs; render();
+  }));
+}
+const COLORS={goods:'--goods',freight:'--freight',duty:'--duty',excise:'--excise',green:'--green',vat:'--vat',margin:'--margin'};
+
+function render(){
+  USE_FALLBACK = $('useFallback').checked;
+  $('pctCard').style.display = $('fmodel').value==='pct' ? '' : 'none';
+  renderHsBrowser();
+  const i = readInputs();
+  $('wsrc').value = i.usingEst ? 'est · '+i.estTerm : 'entered';
+
+  const t = lookupTariff(i.hsn), cls = freightClass(i.hsn);
+  $('hsInfo').innerHTML = !t
+    ? '<span style="color:var(--bad)">→ no tariff match</span>'
+    : t.assumed
+      ? '<span class="assumed">→ ASSUMED 8708 rate — no real match</span>'
+      : '→ matched '+t.matched+' ('+t.level+'-digit) · '+(cls||'—');
+
+  // mode buttons: mark blocked
+  const piece = i.wkg;
+  [...$('modeSeg').children].forEach(b=>{
+    const blk = carriageBlock(i.name,i.hsn,piece,b.dataset.m);
+    b.classList.toggle('blocked', !!blk);
+    b.title = blk ? blk.why : '';
+  });
+
+  const fixed = compute(i,{fixGst:i.fixGst,fixMargin:i.fixMargin});
+  const coded = compute(i,{fixGst:false,fixMargin:false});
+  const today = compute(i,{fixGst:false,fixMargin:false,stages:false});
+
+  $('kToday').textContent = npr(today.total);
+  $('kCoded').textContent = npr(coded.total);
+  $('kFixed').textContent = npr(fixed.total);
+  $('kCodedN').textContent = 'GST kept in · margin on goods';
+  const gpAmt = fixed.margin, gpPct = fixed.total? (gpAmt/fixed.total*100):0;
+  $('kFixedN').textContent = 'your GP '+npr(n2(gpAmt))+' · '+gpPct.toFixed(1)+'% of price';
+
+  // ── cascade table
+  const tb = $('casc').querySelector('tbody'); tb.innerHTML='';
+  let run=0;
+  for (const s of fixed.steps){
+    const tr = document.createElement('tr');
+    if (s.sub){ tr.className='sub-t'; }
+    else { run += s.v; tr.className = (s.on===false)?'off':'step'; }
+    const shown = s.sub ? s.v : s.v;
+    const dis = (s.on===false);
+    tr.innerHTML =
+      '<td>'+(COLORS[s.k]?'<span class="dot" style="background:var('+COLORS[s.k]+')"></span>':'')+s.l+(dis?' <span class="muted">off</span>':'')+'</td>'+
+      '<td class="formula">'+(s.b||'')+'</td>'+
+      '<td class="formula">'+(s.r||'')+'</td>'+
+      '<td>'+(s.sub?'':n2(shown).toLocaleString('en-IN'))+'</td>'+
+      '<td>'+(s.sub?'<b>'+n2(s.v).toLocaleString('en-IN')+'</b>':'')+'</td>';
+    tb.appendChild(tr);
+  }
+  const tr = document.createElement('tr'); tr.className='total';
+  tr.innerHTML='<td>Customer pays</td><td class="formula">rounded up to '+(fixed.raw>=i.rounding*10?i.rounding:1)+'</td><td></td><td></td><td>'+npr(fixed.total)+'</td>';
+  tb.appendChild(tr);
+  $('cascNote').innerHTML = 'Effective multiplier on the boodmo price: <b>×'+(fixed.total/(i.priceInr*i.qty)).toFixed(2)+'</b>. '+
+    'Customs VAT of '+npr(n2(fixed.vat))+' is an input credit if Vrijji is VAT-registered — the price is the same either way, but it is a pass-through, not a cost.';
+
+  // ── composition bar
+  const parts=[['goods',fixed.goods],['freight',fixed.freight],['duty',fixed.duty],
+               ['excise',fixed.excise],['green',fixed.green],['vat',fixed.vat],['margin',fixed.margin]];
+  const sum = parts.reduce((a,b)=>a+b[1],0)||1;
+  $('bar').innerHTML = parts.filter(p=>p[1]>0).map(p=>
+    '<div style="width:'+(p[1]/sum*100)+'%;background:var('+COLORS[p[0]]+')" title="'+p[0]+' '+npr(n2(p[1]))+'"></div>').join('');
+  $('legend').innerHTML = parts.filter(p=>p[1]>0).map(p=>
+    '<span><span class="dot" style="background:var('+COLORS[p[0]]+')"></span>'+
+    p[0]+' '+(p[1]/sum*100).toFixed(0)+'%</span>').join('');
+
+  // ── mode comparison
+  const mb = $('modes').querySelector('tbody'); mb.innerHTML='';
+  const base = compute(i,{mode:'ROAD'});
+  for (const m of ['ROAD','COURIER','AIR']){
+    const r = compute(i,{mode:m});
+    const blk = carriageBlock(i.name,i.hsn,piece,m);
+    const d = r.total-base.total;
+    const row = document.createElement('tr');
+    row.innerHTML = '<td>'+({ROAD:'Normal transport',COURIER:'Fast courier',AIR:'Air cargo'})[m]+
+      (blk?' <span class="pill haz">blocked</span>':'')+
+      (r.noRate?' <span class="pill est">no rate</span>':'')+
+      (i.freightModel==='pct'&&r.pctUsed!==null?' <span class="muted">'+r.usedClass+' '+r.pctUsed+'%</span>':'')+'</td>'+
+      '<td>'+(i.freightModel==='pct'?'n/a':n2(r.kg))+'</td>'+
+      '<td>'+n2(r.freight).toLocaleString('en-IN')+'</td>'+
+      '<td><b>'+(blk?'—':npr(r.total))+'</b></td>'+
+      '<td>'+(blk?'—':npr(n2(r.margin)))+'</td>'+
+      '<td class="'+(d>0?'d-up':d<0?'d-dn':'')+'">'+(blk?blk.why:(d===0?'—':(d>0?'+':'')+npr(n2(d))))+'</td>';
+    mb.appendChild(row);
+  }
+
+  document.querySelectorAll('#pctBody tr').forEach(tr=>tr.classList.toggle('on', tr.dataset.c===fixed.usedClass));
+
+  // ── flags
+  const F=[];
+  if (t && t.assumed)
+    F.push(['warn','≈','<b>Assumed rate — '+digits(i.hsn)+' is not in the FY 2083/84 schedule.</b> Using the HS 8708 line: 20% customs, no excise, no green tax, 13% VAT. Real rates in this schedule run from 0% to 30% customs, with excise and green tax up to 15% each, so treat this figure as a sizing estimate and confirm the classification before quoting anyone.']);
+  if (!t)
+    F.push(['bad','!','<b>No tariff match for '+digits(i.hsn)+', and the 8708 fallback is off.</b> Enter a 6- or 8-digit code from the schedule, or switch the fallback on to size it approximately.']);
+  if (i.fixGst)
+    F.push(['ok','✓','<b>Indian GST backed out at '+i.gst+'%.</b> Boodmo lists prices inclusive of tax, and this assumes the GST is recovered through export invoicing or a refund claim. If a given shipment does not go out that way, the GST is a real cost on that shipment and this figure understates it by '+npr(n2(fixed.gstOut))+'.']);
+  else
+    F.push(['bad','!','<b>GST is being carried into the customs base and taxed again.</b> '+npr(n2(compute(i,{fixGst:true}).gstOut))+' of Indian tax is flowing through freight, duty and Nepali VAT. Turn the back-out on unless this shipment genuinely bears the GST.']);
+  if (i.freightModel==='pct'){
+    if (fixed.noRate)
+      F.push(['bad','0','<b>No freight % set for '+fixed.usedClass+' by '+MODE_LABEL[MODE].toLowerCase()+'.</b> Shipping is computing as zero, so the price below is missing it entirely. Fill that cell in the grid, or switch the mode.']);
+    else
+      F.push(['ok','%','<b>Freight class '+fixed.usedClass+' at '+fixed.pctUsed+'% of goods</b> by '+MODE_LABEL[MODE].toLowerCase()+'. Charged on value, not weight — so two parts of the same price ship for the same amount regardless of how heavy they are.']);
+  } else if (i.e.freight && !i.rate[MODE] && !i.min[MODE]) {
+    F.push(['bad','0','<b>No per-kg rate on file for '+MODE_LABEL[MODE].toLowerCase()+'.</b> Freight is computing as zero. Enter your forwarder\'s NPR/kg, or switch the freight model to percentage.']);
+  }
+  if (i.usingEst && i.e.freight && i.freightModel!=='pct')
+    F.push(['warn','~','<b>Weight is an estimate</b> ('+i.wkg+' kg, matched on '+i.estTerm+'). Boodmo publishes none. Per-kg modes bill on this figure, so the estimate is the price. Hub weigh-in should correct it.']);
+  if (fixed.freight > fixed.landed*0.4 && fixed.freight>0)
+    F.push(['warn','▲','<b>Freight is '+(fixed.freight/fixed.landed*100).toFixed(0)+'% of landed cost.</b> On a cheap part this usually means the shipment minimum is dominating. Consider gating this mode behind a cart-value threshold.']);
+  const blkNow = carriageBlock(i.name,i.hsn,piece,MODE);
+  if (blkNow) F.push(['bad','✕','<b>'+MODE+' is blocked for this part:</b> '+blkNow.why+'. pricing.js enforces this server-side, so checkout would refuse it.']);
+  if (!i.fixMargin) F.push(['warn','%','<b>Margin is on goods value only</b> — that is what the code does today. Your stated rule is 10% after all direct cost, which is the other checkbox.']);
+  $('flags').innerHTML = F.map(f=>'<div class="flag '+f[0]+'"><span class="ic">'+f[1]+'</span><span>'+f[2]+'</span></div>').join('');
+}
+
+[...$('modeSeg').children].forEach(b=>b.addEventListener('click',()=>{
+  if (b.classList.contains('blocked')) return;
+  MODE=b.dataset.m;
+  [...$('modeSeg').children].forEach(x=>x.classList.toggle('on',x===b));
+  render();
+}));
+buildPctGrid();
+document.querySelectorAll('input,select').forEach(el=>{
+  el.addEventListener('input',render); el.addEventListener('change',render);
+});
+render();
+</script>
+</body>
+</html>
