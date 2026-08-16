@@ -83,23 +83,57 @@ const DEFAULTS = {
    */
   carriage: {
     enabled: true,
+
+    /* A part we cannot classify cannot be cleared for a restricted mode. With
+     * no usable HS code we cannot assert the part is NOT dangerous goods, and
+     * the consequence of guessing wrong on a passenger aircraft is not a
+     * pricing error. boodmo declares `hsn` nullable, so this is an expected
+     * case rather than an edge one.
+     *
+     * This matters because the keyword list is the only check a part without an
+     * HS code ever gets — narrowing those keywords is safe for classified parts
+     * and strictly weakening for unclassified ones. Blocking them here is what
+     * makes the narrowing below defensible.
+     *
+     * Applies to any mode carrying HS restrictions. ROAD has none, so road
+     * remains the fallback that always works. */
+    requireHsForRestrictedModes: true,
+
     modes: {
       AIR: {
         maxKgPerPiece: 32,
-        // 8507 accumulators, 3603 igniters, 8104/2805 reactive metals.
-        forbidHsPrefixes: ['8507', '3603', '2805'],
+        /* 8507 accumulators, 3603 igniters, 8104/2805 reactive metals.
+         *
+         * Chapters 27 (mineral oils and fuels), 34 (lubricating preparations,
+         * greases) and 38 (brake fluid, antifreeze, coolant, additives) are the
+         * flammable and chemical liquids. They come from the predecessor
+         * project's hsn_freight_map, where all three are HAZ with
+         * requires_special_carrier = true. Before this, four litres of engine
+         * oil went by passenger air while a dry paper fuel filter did not. */
+        forbidHsPrefixes: ['8507', '3603', '2805', '27', '34', '38'],
+        /* Keywords are the backstop for a part whose HS is present but wrong,
+         * not the primary check — HS is. Specific phrases only: bare 'fuel' and
+         * 'diesel' caught fuel filters, fuel pumps and diesel injectors, all of
+         * them dry, and bare 'paint' catches paint protection film. The liquids
+         * those words were reaching for are caught by chapters 27 and 38 above. */
         forbidKeywords: [
-          'battery', 'batteries', 'accumulator', 'lithium',
+          'battery', 'batteries', 'lithium',
           'airbag', 'air bag', 'inflator', 'seat belt pretensioner', 'pretensioner',
-          'fire extinguisher', 'aerosol', 'paint', 'thinner', 'solvent',
-          'petrol', 'diesel', 'fuel', 'lpg', 'cng', 'gas cylinder',
+          'fire extinguisher', 'aerosol',
+          'spray paint', 'paint thinner', 'touch-up paint', 'touch up paint',
+          'lacquer thinner', 'solvent cleaner', 'brake cleaner',
+          'diesel fuel', 'petrol canister', 'fuel additive',
+          'lpg', 'cng', 'gas cylinder',
           'refrigerant', 'r134', 'shock absorber gas', 'nitrogen',
         ],
       },
       COURIER: {
         maxKgPerPiece: 30,
-        forbidHsPrefixes: ['8507'],
-        forbidKeywords: ['battery', 'batteries', 'accumulator', 'lithium', 'aerosol', 'airbag'],
+        forbidHsPrefixes: ['8507', '27', '34', '38'],
+        forbidKeywords: [
+          'battery', 'batteries', 'lithium', 'aerosol', 'airbag',
+          'spray paint', 'paint thinner', 'brake cleaner', 'diesel fuel',
+        ],
       },
       // Road is the fallback: heavy, bulky and the dangerous goods air will not
       // take. Nothing is barred here.
@@ -284,6 +318,17 @@ class UnpricedPartError extends Error {
   }
 }
 
+/* Six digits is the level both the FY 2083/84 schedule and boodmo work at, and
+ * lookupTariff's own minimum. The longest forbidden prefix is four digits, so
+ * six leaves margin: a two-digit code would name the chapter but could not tell
+ * 8507 batteries from the rest of chapter 85. */
+const HS_MIN_DIGITS = 6;
+
+/** Enough of an HS code to evaluate the carriage rules against it. */
+function isUsableHs(hs) {
+  return hsDigits(hs).length >= HS_MIN_DIGITS;
+}
+
 /**
  * Why a mode cannot carry a cart, or null when it can.
  * Returns the first blocking reason — one clear sentence beats a list.
@@ -294,14 +339,21 @@ function carriageBlock(lines, mode) {
   const rules = c.modes?.[mode];
   if (!rules) return null;
 
+  const restricted = (rules.forbidHsPrefixes || []).length > 0;
+
   for (const l of lines) {
     const part = l.part || {};
     const hay = `${part.name || ''} ${part.className || ''} ${part.categoryName || ''}`.toLowerCase();
-    const hs = String(part.hsCategory || '').replace(/\D/g, '');
+    const hs = hsDigits(part.hsCategory);
+
+    // Cannot classify it, cannot clear it. See carriage.requireHsForRestrictedModes.
+    if (c.requireHsForRestrictedModes && restricted && !isUsableHs(hs)) {
+      return { code: 'HS_UNKNOWN', part: part.name || 'An item', reason: 'unclassified' };
+    }
 
     const hsHit = (rules.forbidHsPrefixes || []).find((prefix) => hs.startsWith(prefix));
     if (hsHit) {
-      return { code: 'RESTRICTED', part: part.name || 'An item', reason: 'restricted' };
+      return { code: 'RESTRICTED', part: part.name || 'An item', reason: 'restricted', match: hsHit };
     }
 
     const wordHit = (rules.forbidKeywords || []).find((w) => hay.includes(w));
@@ -309,8 +361,16 @@ function carriageBlock(lines, mode) {
       return { code: 'RESTRICTED', part: part.name || 'An item', reason: 'restricted', match: wordHit };
     }
 
-    // Piece weight, not order weight — a courier caps each parcel.
-    const perPiece = Number(part.weightKg) || 0;
+    /* Piece weight, not order weight — a courier caps each parcel.
+     *
+     * unitWeightKg may return an ESTIMATE: boodmo publishes no weights, and the
+     * part carries `weightIsEstimated` when it was guessed. That estimate is
+     * weaker evidence here than it is in pricing. Getting it wrong on a price
+     * costs margin; getting it wrong here means a parcel refused at the airport
+     * with the goods already across a border. An estimate sitting just under a
+     * 30 or 32 kg cap deserves to be surfaced for a hub weigh-in rather than
+     * silently passed — see the follow-up noted in the commit message. */
+    const perPiece = unitWeightKg(part);
     if (rules.maxKgPerPiece && perPiece > rules.maxKgPerPiece) {
       return {
         code: 'TOO_HEAVY',

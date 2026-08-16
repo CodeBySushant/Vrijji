@@ -15,7 +15,8 @@
 
 const assert = require('assert');
 const {
-  priceOrder, priceUnit, updateSettings, replaceSettings, getSettings,
+  priceOrder, priceUnit, carriageBlock, carriageOptions,
+  updateSettings, replaceSettings, getSettings,
   UnpricedPartError, PricingConfigError, DEFAULTS,
 } = require('./src/pricing');
 
@@ -665,6 +666,144 @@ check('NOT a blanket catch: an unexpected error still propagates', () => {
     get() { throw new TypeError('simulated bug in the cascade'); },
   });
   assert.throws(() => priceUnit(booby), TypeError);
+});
+
+console.log('\nCarriage — dangerous goods\n');
+
+const air = (name, hsCategory, over = {}) =>
+  carriageBlock([{ part: { name, hsCategory, weightKg: 1, ...over }, qty: 1 }], 'AIR');
+const courier = (name, hsCategory, over = {}) =>
+  carriageBlock([{ part: { name, hsCategory, weightKg: 1, ...over }, qty: 1 }], 'COURIER');
+
+/* Every row of the table, both directions. The three dry fuel-system parts used
+ * to be blocked by the bare keywords 'fuel' and 'diesel'; the four flammable
+ * liquids used to be waved onto a passenger aircraft. */
+const TABLE = [
+  { name: 'Fuel Filter', hs: '84212300', blocked: false },
+  { name: 'Fuel Pump Assembly', hs: '84133000', blocked: false },
+  { name: 'Diesel Injector', hs: '84133000', blocked: false },
+  { name: 'Engine Oil 5W-30 4L', hs: '27101990', blocked: true, via: '27' },
+  { name: 'Brake Fluid DOT 4', hs: '38190010', blocked: true, via: '38' },
+  { name: 'Coolant Concentrate 1L', hs: '38200000', blocked: true, via: '38' },
+  { name: 'Multipurpose Grease', hs: '34031900', blocked: true, via: '34' },
+  { name: 'Battery 12V 65Ah', hs: '85071000', blocked: true, via: '8507' },
+];
+
+for (const row of TABLE) {
+  check(`AIR: ${row.name} (${row.hs}) -> ${row.blocked ? 'blocked' : 'allowed'}`, () => {
+    const b = air(row.name, row.hs);
+    if (!row.blocked) {
+      assert.strictEqual(b, null, `expected allowed, blocked by ${b && (b.match || b.reason)}`);
+      return;
+    }
+    assert.ok(b, 'expected blocked, was allowed');
+    assert.strictEqual(b.code, 'RESTRICTED');
+    assert.strictEqual(b.match, row.via, `blocked, but via ${b.match} not ${row.via}`);
+  });
+}
+
+check('the dry fuel-system parts travel by courier too', () => {
+  assert.strictEqual(courier('Fuel Filter', '84212300'), null);
+  assert.strictEqual(courier('Diesel Injector', '84133000'), null);
+});
+
+check('courier also refuses the DG chapters', () => {
+  for (const [n, hs] of [['Engine Oil', '27101990'], ['Brake Fluid', '38190010'],
+    ['Grease', '34031900'], ['Battery', '85071000']]) {
+    assert.ok(courier(n, hs), `${n} should be refused by courier`);
+  }
+});
+
+check('ROAD still carries everything, including the DG chapters', () => {
+  for (const row of TABLE) {
+    assert.strictEqual(
+      carriageBlock([{ part: { name: row.name, hsCategory: row.hs, weightKg: 1 }, qty: 1 }], 'ROAD'),
+      null, `${row.name} should still go by road`);
+  }
+});
+
+check('keywords still catch a battery whose HS is wrong', () => {
+  // The backstop: HS says brake pads, the name says battery. find() returns the
+  // first matching keyword, so either 'battery' or 'lithium' is a correct block.
+  const b = air('Lithium Battery Pack', '87083000');
+  assert.ok(b, 'a mislabelled battery must not reach an aircraft');
+  assert.ok(['battery', 'lithium'].includes(b.match), `blocked via ${b.match}`);
+  // And on its own, without the word "battery" anywhere.
+  assert.strictEqual(air('Lithium Cell Module', '87083000').match, 'lithium');
+});
+
+check('narrowed keywords: bare fuel/diesel/paint no longer catch dry parts', () => {
+  for (const n of ['Fuel Rail', 'Fuel Tank Cap', 'Diesel Glow Plug',
+    'Fuel Level Sensor', 'Paint Protection Film']) {
+    assert.strictEqual(air(n, '87083000'), null, `${n} should not be blocked`);
+  }
+});
+
+check('narrowed keywords still catch the actual liquids by phrase', () => {
+  for (const n of ['Spray Paint Aerosol', 'Paint Thinner 1L', 'Brake Cleaner', 'Diesel Fuel Additive']) {
+    assert.ok(air(n, '87083000'), `${n} should be blocked`);
+  }
+});
+
+console.log('\nCarriage — unclassified parts\n');
+
+check('no HS at all is refused by AIR and COURIER', () => {
+  for (const hs of ['', null, undefined]) {
+    const b = air('Mystery Widget', hs);
+    assert.ok(b, `hsCategory ${JSON.stringify(hs)} should be refused`);
+    assert.strictEqual(b.code, 'HS_UNKNOWN');
+    assert.strictEqual(b.reason, 'unclassified');
+    assert.ok(courier('Mystery Widget', hs));
+  }
+});
+
+check('a too-short HS is not a usable HS', () => {
+  assert.ok(air('Mystery Widget', '87'), '2 digits cannot tell 8507 from the rest of ch.85');
+  assert.ok(air('Mystery Widget', '8708'), '4 digits is still under the 6-digit minimum');
+  assert.strictEqual(air('Brake Pad', '870830'), null, '6 digits is usable');
+});
+
+check('an unclassified part still travels by ROAD', () => {
+  assert.strictEqual(
+    carriageBlock([{ part: { name: 'Mystery Widget', hsCategory: '', weightKg: 1 }, qty: 1 }], 'ROAD'),
+    null, 'road carries what air will not — it is the fallback');
+});
+
+check('the setting is a visible decision, and can be turned off', () => {
+  updateSettings({ carriage: { requireHsForRestrictedModes: false } });
+  assert.strictEqual(air('Mystery Widget', ''), null);
+  // And the modes table survived the one-level merge.
+  assert.strictEqual(getSettings().carriage.modes.AIR.maxKgPerPiece, 32);
+});
+
+check('carriageOptions reports road as the survivor for an unclassified part', () => {
+  const lines = [{ part: { name: 'Mystery Widget', hsCategory: '', weightKg: 1 }, qty: 1 }];
+  const allowed = carriageOptions(lines).filter((o) => o.allowed).map((o) => o.mode);
+  assert.deepStrictEqual(allowed, ['ROAD']);
+});
+
+console.log('\nCarriage — piece weight\n');
+
+check('an unweighed heavy part is no longer waved through the cap', () => {
+  // Gearbox estimates at 32 kg, over both the 30 and 32 kg limits.
+  const p = { name: 'Gearbox Assembly', hsCategory: '87084000' };
+  const b = carriageBlock([{ part: p, qty: 1 }], 'COURIER');
+  assert.ok(b, 'an unweighed gearbox should not pass a 30 kg cap');
+  assert.strictEqual(b.code, 'TOO_HEAVY');
+  assert.ok(b.weightKg > 30, `weight came through as ${b.weightKg}`);
+});
+
+check('a declared weight still governs the cap', () => {
+  const b = carriageBlock(
+    [{ part: { name: 'Gearbox Assembly', hsCategory: '87084000', weightKg: 2 }, qty: 1 }], 'COURIER');
+  assert.strictEqual(b, null);
+});
+
+check('every mock catalogue part still has an air/courier verdict', () => {
+  const { PARTS } = require('./src/data/catalog');
+  const noHs = PARTS.filter((p) => String(p.hsCategory || '').replace(/\D/g, '').length < 6);
+  assert.strictEqual(noHs.length, 0,
+    `${noHs.length} catalogue parts would be blocked from air and courier`);
 });
 
 console.log();
