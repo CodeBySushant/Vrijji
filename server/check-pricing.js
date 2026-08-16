@@ -15,16 +15,17 @@
 
 const assert = require('assert');
 const {
-  priceOrder, updateSettings, UnpricedPartError, PricingConfigError, DEFAULTS,
+  priceOrder, updateSettings, replaceSettings, getSettings,
+  UnpricedPartError, PricingConfigError, DEFAULTS,
 } = require('./src/pricing');
 
 let passed = 0;
 const failures = [];
 
 function check(name, fn) {
-  // Every case starts from a clean copy: settings are module-global and
-  // updateSettings shallow-merges, so a leaked flag would corrupt the next case.
-  updateSettings(structuredClone(DEFAULTS));
+  // Every case starts from a clean copy: settings are module-global, and
+  // updateSettings merges, so a leaked flag would corrupt the next case.
+  replaceSettings(DEFAULTS);
   try {
     fn();
     passed++;
@@ -404,13 +405,17 @@ check('base landed and base goods both price', () => {
  * would change margin base with nobody choosing it. */
 check('TRAP: base undefined must not quietly price as landed', () => {
   tableSetup(false, 'landed');
-  const m = { ...structuredClone(DEFAULTS.margin), enabled: true, defaultRate: 0.10 };
-  delete m.base;
-  updateSettings({ margin: m });
+  const landed = priceOrder(one(tablePart), 'AIR').total;
 
-  const landed = (() => { tableSetup(false, 'landed'); return priceOrder(one(tablePart), 'AIR').total; })();
-  tableSetup(false, 'landed');
-  updateSettings({ margin: m });
+  /* Built with replaceSettings, not updateSettings: since the one-level merge
+   * landed, a patch missing `base` inherits the default instead of erasing it.
+   * replaceSettings is the remaining route to this state, so the validator must
+   * still catch it. */
+  const s = structuredClone(getSettings());
+  s.margin = { enabled: true, defaultRate: 0.10, byCategory: {} };
+  assert.ok(!('base' in s.margin));
+  replaceSettings(s);
+
   try {
     const got = priceOrder(one(tablePart), 'AIR').total;
     throw new assert.AssertionError({
@@ -421,6 +426,16 @@ check('TRAP: base undefined must not quietly price as landed', () => {
     assert.strictEqual(err.name, 'PricingConfigError', err.message);
     assert.strictEqual(err.statusCode, 500);
   }
+});
+
+check('after the one-level merge, updateSettings cannot erase base', () => {
+  tableSetup(false, 'landed');
+  const m = { ...structuredClone(DEFAULTS.margin), enabled: true, defaultRate: 0.10 };
+  delete m.base;
+  updateSettings({ margin: m });
+  // The block merges over the live one, so the default survives.
+  assert.strictEqual(getSettings().margin.base, 'landed');
+  assert.ok(priceOrder(one(tablePart), 'AIR').total > 0);
 });
 
 check('TRAP: an unrecognised base string is refused, not treated as landed', () => {
@@ -472,6 +487,129 @@ check('an unrecognised name falls back to DEFAULT_KG, not zero', () => {
   const r = priceOrder([{ part: p, qty: 1 }], 'AIR');
   assert.strictEqual(r.freightNpr, 1200);   // 1.5 x 1.15 x 420 = 724.5 -> minimum
   assert.ok(r.freightNpr > 0);
+});
+
+console.log('\nSettings merge\n');
+
+check('CRASH: updateSettings({duty:{enabled:true}}) must still price', () => {
+  updateSettings({ duty: { enabled: true } });
+  const s = getSettings();
+  assert.deepStrictEqual(s.duty.byHs, {}, 'byHs was wiped by the patch');
+  assert.strictEqual(s.duty.defaultRate, 0.20, 'defaultRate was wiped by the patch');
+  assert.strictEqual(s.duty.requireTariff, true, 'requireTariff was wiped by the patch');
+  // The crash was here: govRatesFor read byHs[hs] off undefined.
+  // Only duty is on, so goods 1,600 + 20% customs = 1,920.
+  assert.strictEqual(priceOrder(one({ hsCategory: MATCHED })).total, 1920);
+});
+
+check('a one-key patch leaves every sibling block alone', () => {
+  updateSettings({ duty: { enabled: true } });
+  const s = getSettings();
+  assert.strictEqual(s.vat.rate, 0.13);
+  assert.strictEqual(s.margin.base, 'landed');
+  assert.strictEqual(s.fxInrToNpr, 1.6);
+});
+
+check('ONE level only: a nested rate table still replaces wholesale', () => {
+  // Deep-merging freight.modes would make removing a mode impossible.
+  updateSettings({
+    freight: { modes: { AIR: { ratePerKg: 999, minCharge: 0, volumetricDivisor: 5000 } } },
+  });
+  const s = getSettings();
+  assert.deepStrictEqual(Object.keys(s.freight.modes), ['AIR'], 'modes should have been replaced');
+  assert.strictEqual(s.freight.weightBuffer, 1.15, 'freight siblings should survive');
+});
+
+check('ONE level only: arrays replace, they do not concatenate', () => {
+  updateSettings({ indianGst: { allowed: [5, 18] } });
+  assert.deepStrictEqual(getSettings().indianGst.allowed, [5, 18]);
+});
+
+check('byHs replaces wholesale, so an override can be removed', () => {
+  updateSettings({ duty: { byHs: { '87083000': 0.05 } } });
+  assert.deepStrictEqual(getSettings().duty.byHs, { '87083000': 0.05 });
+  updateSettings({ duty: { byHs: {} } });
+  assert.deepStrictEqual(getSettings().duty.byHs, {});
+});
+
+check('a scalar block replaces rather than merging', () => {
+  updateSettings({ fxInrToNpr: 1.75 });
+  assert.strictEqual(getSettings().fxInrToNpr, 1.75);
+});
+
+check('settingsStore.load(): a saved block missing a new key keeps the default', () => {
+  // Exactly what a `duty` row written before requireTariff existed looks like.
+  const savedRow = { enabled: true, useTariff: true, defaultRate: 0.20, byHs: {} };
+  assert.ok(!('requireTariff' in savedRow));
+  updateSettings({ duty: savedRow });
+  assert.strictEqual(getSettings().duty.requireTariff, true,
+    'requireTariff came back undefined — the guard would be silently off in production');
+  // And the guard genuinely still fires.
+  assert.strictEqual(
+    throws(() => priceOrder(one({ hsCategory: UNMATCHED }))).parts[0].reason, 'tariff_unknown'
+  );
+});
+
+check('settingsStore.reset(): replaceSettings drops stale keys inside a block', () => {
+  updateSettings({ duty: { junkKeyFromAnOldRelease: true } });
+  assert.strictEqual(getSettings().duty.junkKeyFromAnOldRelease, true);
+  replaceSettings(DEFAULTS);
+  assert.strictEqual(getSettings().duty.junkKeyFromAnOldRelease, undefined);
+  assert.strictEqual(getSettings().duty.requireTariff, true);
+});
+
+check('replaceSettings deep-copies, so DEFAULTS cannot be mutated through it', () => {
+  replaceSettings(DEFAULTS);
+  getSettings().duty.byHs['87083000'] = 0.99;
+  assert.deepStrictEqual(DEFAULTS.duty.byHs, {}, 'DEFAULTS was mutated');
+});
+
+console.log('\nbyHs normalisation\n');
+
+/** Duty rate the engine actually applied, as a fraction of the 1,600 goods value. */
+function dutyRate(hsCategory, byHs) {
+  allStagesOn({ requireTariff: true, byHs });
+  return round2(priceOrder(one({ hsCategory })).dutyNpr / 1600);
+}
+
+check('override keyed 8708.30 fires for a part stored as 87083000', () => {
+  assert.strictEqual(dutyRate('87083000', { '8708.30': 0.05 }), 0.05);
+});
+
+/* The reverse is deliberately NOT matched. A part recorded to six digits cannot
+ * be shown to be any particular eight-digit line under that family — 870830
+ * contains 87083010, 87083020 and more — so applying a specific line's rate
+ * would be a guess, and arbitrary if two such overrides shared a family. */
+check('an 8-digit override does NOT fire for a 6-digit part', () => {
+  // Falls through to the tariff's own 20% for 8708, not the 5% override.
+  assert.strictEqual(dutyRate('8708.30', { '87083000': 0.05 }), 0.20);
+});
+
+check('to reach a 6-digit part, key the override at 6 digits', () => {
+  assert.strictEqual(dutyRate('8708.30', { '870830': 0.05 }), 0.05);
+});
+
+check('punctuated key and punctuated part both normalise', () => {
+  assert.strictEqual(dutyRate('8708.30.00', { '8708.30': 0.07 }), 0.07);
+});
+
+check('an unrelated HS is not caught by the override', () => {
+  // 8507 batteries must keep their own 15% tariff rate, not the 8708 override.
+  assert.strictEqual(dutyRate('85071000', { '8708.30': 0.05 }), 0.15);
+});
+
+check('longest key wins when two overrides could match', () => {
+  assert.strictEqual(dutyRate('87083000', { '8708': 0.03, '870830': 0.09 }), 0.09);
+});
+
+check('a normalised override still satisfies the tariff guard', () => {
+  // The override is the escape hatch; it must work for an unmatched code too.
+  allStagesOn({ requireTariff: true, byHs: { '9999.99': 0.04 } });
+  assert.strictEqual(priceOrder(one({ hsCategory: '99999900' })).dutyNpr, 64);
+});
+
+check('an override of 0 is honoured, not read as absent', () => {
+  assert.strictEqual(dutyRate('87083000', { '8708.30': 0 }), 0);
 });
 
 console.log();

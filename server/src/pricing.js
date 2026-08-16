@@ -6,7 +6,7 @@
 // Each stage below is already wired; turning it on is a settings change,
 // not a code change. See brief section 6 for the full specification.
 
-const { lookupTariff } = require('./data/nepalTariff');
+const { lookupTariff, hsDigits } = require('./data/nepalTariff');
 const { estimateWeightKg } = require('./data/partWeights');
 
 const DEFAULTS = {
@@ -138,8 +138,44 @@ let settings = structuredClone(DEFAULTS);
 function getSettings() {
   return settings;
 }
+
+/** A settings block, as opposed to a rate table, an array or a scalar. */
+function isBlock(v) {
+  return v !== null && typeof v === 'object' && !Array.isArray(v);
+}
+
+/**
+ * Merge a patch into the live settings, one level deep.
+ *
+ * A plain spread replaced whole blocks, so `updateSettings({duty:{enabled:true}})`
+ * left `duty.byHs` undefined and govRatesFor threw `Cannot read properties of
+ * undefined` on the next quote — every price on the site a 500, from a patch
+ * that looks entirely reasonable. It also meant settingsStore.load() applying a
+ * saved `duty` row from before `requireTariff` existed would drop that key back
+ * to undefined, silently disabling the guard in production.
+ *
+ * Deliberately ONE level. Arrays and nested rate tables still replace wholesale:
+ * deep-merging `freight.modes` would make removing a mode impossible, and
+ * merging `duty.byHs` would make removing an override impossible.
+ */
 function updateSettings(patch) {
-  settings = { ...settings, ...patch };
+  const next = { ...settings };
+  for (const [key, value] of Object.entries(patch || {})) {
+    next[key] = isBlock(settings[key]) && isBlock(value)
+      ? { ...settings[key], ...value }
+      : value;
+  }
+  settings = next;
+  return settings;
+}
+
+/**
+ * Replace the settings outright, ignoring what is there.
+ * `reset()` needs this: with a merging update, a stale key inside a block would
+ * survive the reset that is supposed to remove it.
+ */
+function replaceSettings(next) {
+  settings = structuredClone(next);
   return settings;
 }
 
@@ -327,6 +363,42 @@ function advanceFor(total) {
 }
 
 /**
+ * The business's explicit customs override for an HS code, or undefined.
+ *
+ * Both sides are normalised to digits. The old lookup indexed `byHs` with the
+ * raw hsCategory string while lookupTariff stripped punctuation first, so an
+ * override keyed "87083000" never fired for a part stored as "8708.30" — an
+ * escape hatch that is easy to configure and have silently do nothing.
+ *
+ * The key must be a prefix of the part's code, longest key winning — the same
+ * rule lookupTariff and the old hsn_freight_map use. Not the reverse: a part
+ * recorded to six digits cannot be shown to be any particular eight-digit line
+ * under that family, since 870830 contains 87083010, 87083020 and others, and
+ * if two eight-digit overrides shared a family the match would be arbitrary. An
+ * override that needs to reach a six-digit part should be keyed at six digits,
+ * as a deliberate configuration choice rather than an inferred one.
+ */
+function byHsOverride(hs) {
+  const d = hsDigits(hs);
+  if (!d) return undefined;
+
+  const table = settings.duty.byHs || {};
+  if (table[d] !== undefined) return table[d];   // already normalised
+
+  let best;
+  let bestLen = -1;
+  for (const [key, value] of Object.entries(table)) {
+    const k = hsDigits(key);
+    if (!k) continue;
+    if (d.startsWith(k) && k.length > bestLen) {
+      best = value;
+      bestLen = k.length;
+    }
+  }
+  return best;
+}
+
+/**
  * The four government rates for one part, as fractions.
  *
  * Order of precedence: an explicit byHs override the business has set, then the
@@ -339,7 +411,7 @@ function govRatesFor(part) {
   const hs = part?.hsCategory || null;
   const t = s.duty.useTariff ? lookupTariff(hs) : null;
 
-  const override = hs != null ? s.duty.byHs[hs] : undefined;
+  const override = byHsOverride(hs);
 
   return {
     // byHs values are fractions (0.15); tariff values are percentages (15).
@@ -405,9 +477,9 @@ function priceOrder(lines, mode = 'ROAD') {
 
   /* ---- Tariff resolution ----
    * Computed once, up front: the guard below and the `tariff` block in the
-   * response both read it. `overridden` mirrors govRatesFor's lookup exactly —
-   * raw hsCategory key, not normalised digits — so the escape hatch behaves the
-   * same in both places.
+   * response both read it. `overridden` goes through byHsOverride, the same
+   * normalised lookup govRatesFor uses, so a code the override will actually
+   * price is a code the guard will actually let through.
    */
   const tariffStatus = lines.map((l) => {
     const part = l.part || {};
@@ -417,7 +489,7 @@ function priceOrder(lines, mode = 'ROAD') {
       name: part.name || 'Unknown part',
       hsCategory: part.hsCategory ?? null,
       matched: s.duty.useTariff ? lookupTariff(hs) : null,
-      overridden: hs != null && s.duty.byHs[hs] !== undefined,
+      overridden: byHsOverride(hs) !== undefined,
     };
   });
 
@@ -656,5 +728,6 @@ module.exports = {
   PricingConfigError,
   getSettings,
   updateSettings,
+  replaceSettings,
   DEFAULTS,
 };
