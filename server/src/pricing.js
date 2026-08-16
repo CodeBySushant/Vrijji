@@ -708,10 +708,25 @@ function priceOrder(lines, mode = 'ROAD') {
 /**
  * Display price for one unit, or null when the part cannot be priced.
  * Callers render "price on request" rather than a number.
+ *
+ * `null` already meant "no price" here. It now covers the other ways a single
+ * part can be unpriceable — an unresolvable HS code, an unknown GST rate — so
+ * that one bad part degrades to "price on request" instead of taking out the
+ * whole category page with a 500 the moment duty.enabled goes true.
+ *
+ * Only UnpricedPartError. Not a bare catch: a typo, a null deref or a bad
+ * settings shape must still propagate, because a crash we can see beats a
+ * catalogue that silently prices nothing on every card. PricingConfigError in
+ * particular is a misconfiguration, not a verdict about this part.
  */
 function priceUnit(part) {
   if (!hasPrice(part)) return null;
-  return priceOrder([{ part, qty: 1 }]).total;
+  try {
+    return priceOrder([{ part, qty: 1 }]).total;
+  } catch (err) {
+    if (err instanceof UnpricedPartError) return null;
+    throw err;
+  }
 }
 
 const round = (n) => Math.round(n * 100) / 100;

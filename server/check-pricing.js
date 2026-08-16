@@ -15,7 +15,7 @@
 
 const assert = require('assert');
 const {
-  priceOrder, updateSettings, replaceSettings, getSettings,
+  priceOrder, priceUnit, updateSettings, replaceSettings, getSettings,
   UnpricedPartError, PricingConfigError, DEFAULTS,
 } = require('./src/pricing');
 
@@ -610,6 +610,61 @@ check('a normalised override still satisfies the tariff guard', () => {
 
 check('an override of 0 is honoured, not read as absent', () => {
   assert.strictEqual(dutyRate('87083000', { '8708.30': 0 }), 0);
+});
+
+console.log('\npriceUnit degrades, but only for the right reasons\n');
+
+check('unchanged: a part with no price returns null', () => {
+  assert.strictEqual(priceUnit(part({ priceInr: null })), null);
+  assert.strictEqual(priceUnit(part({ priceInr: 0 })), null);
+  assert.strictEqual(priceUnit(part({ priceInr: 'abc' })), null);
+});
+
+check('unchanged: a normal part still returns a number', () => {
+  assert.strictEqual(priceUnit(part({ hsCategory: MATCHED })), 1600);
+});
+
+check('an unresolvable HS returns null instead of 500ing the category page', () => {
+  allStagesOn({ requireTariff: true });
+  // priceOrder refuses this part...
+  throws(() => priceOrder(one({ hsCategory: UNMATCHED })));
+  // ...but a listing page must degrade, not crash.
+  assert.strictEqual(priceUnit(part({ hsCategory: UNMATCHED })), null);
+});
+
+check('an unknown GST rate returns null too', () => {
+  updateSettings({ indianGst: { enabled: true } });
+  assert.strictEqual(priceUnit(part({ gst: 17 })), null);
+});
+
+check('one bad part does not take out the parts around it', () => {
+  allStagesOn({ requireTariff: true });
+  const shelf = [
+    part({ slug: 'a', hsCategory: MATCHED }),
+    part({ slug: 'b', hsCategory: UNMATCHED }),
+    part({ slug: 'c', hsCategory: MATCHED }),
+  ];
+  assert.deepStrictEqual(shelf.map(priceUnit), [2170, null, 2170]);
+});
+
+/* The split that matters. A bare try/catch would turn every genuine bug into
+ * "price on request" forever, silently, on every card. */
+check('NOT a blanket catch: a misconfiguration still propagates', () => {
+  const s = structuredClone(getSettings());
+  s.margin = { enabled: true, defaultRate: 0.10, byCategory: {} };  // no `base`
+  replaceSettings(s);
+  assert.throws(() => priceUnit(part({ hsCategory: MATCHED })),
+    (e) => e instanceof PricingConfigError,
+    'a config error must not be swallowed as "price on request"');
+});
+
+check('NOT a blanket catch: an unexpected error still propagates', () => {
+  const booby = part({ hsCategory: MATCHED });
+  // Stands in for a typo or a null deref anywhere in the cascade.
+  Object.defineProperty(booby, 'category', {
+    get() { throw new TypeError('simulated bug in the cascade'); },
+  });
+  assert.throws(() => priceUnit(booby), TypeError);
 });
 
 console.log();
