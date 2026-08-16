@@ -30,8 +30,16 @@ const DEFAULTS = {
    *
    * `useTariff` off means the old flat defaultRate applies — kept so a demo can
    * be run with round numbers if that is ever wanted.
+   *
+   * `requireTariff` makes a miss fail closed. Without it a part the schedule
+   * does not cover is charged `defaultRate` silently, and 0.20 happens to be
+   * right for HS 8708 — the largest bucket in the catalogue — so spot checks
+   * look correct while the tail is wrong. Real rates run 0% to 30% customs with
+   * excise and green tax up to 15% each, and boodmo declares `hsn` nullable, so
+   * a missing code is the expected case rather than an edge one. A `byHs`
+   * override still prices: that is the deliberate escape hatch.
    */
-  duty: { enabled: false, useTariff: true, defaultRate: 0.20, byHs: {} },
+  duty: { enabled: false, useTariff: true, requireTariff: true, defaultRate: 0.20, byHs: {} },
 
   // Levied on a good many parts (filters 5%, lighting 5%, batteries 15%) and
   // absent from the engine until now, which understated every one of them.
@@ -269,8 +277,46 @@ function priceOrder(lines, mode = 'ROAD') {
   const unpriced = lines.filter((l) => !hasPrice(l.part));
   if (unpriced.length) {
     throw new UnpricedPartError(
-      unpriced.map((l) => ({ slug: l.part?.slug || null, name: l.part?.name || 'Unknown part' }))
+      unpriced.map((l) => ({
+        slug: l.part?.slug || null,
+        name: l.part?.name || 'Unknown part',
+        reason: 'no_price',
+      }))
     );
+  }
+
+  /* ---- Tariff resolution ----
+   * Computed once, up front: the guard below and the `tariff` block in the
+   * response both read it. `overridden` mirrors govRatesFor's lookup exactly —
+   * raw hsCategory key, not normalised digits — so the escape hatch behaves the
+   * same in both places.
+   */
+  const tariffStatus = lines.map((l) => {
+    const part = l.part || {};
+    const hs = part.hsCategory || null;
+    return {
+      slug: part.slug || null,
+      name: part.name || 'Unknown part',
+      hsCategory: part.hsCategory ?? null,
+      matched: s.duty.useTariff ? lookupTariff(hs) : null,
+      overridden: hs != null && s.duty.byHs[hs] !== undefined,
+    };
+  });
+
+  // A rate we cannot look up is not a rate we may invent. Every failing line is
+  // collected first, so the customer sees all the problem parts at once.
+  if (s.duty.enabled && s.duty.useTariff && s.duty.requireTariff) {
+    const untariffed = tariffStatus.filter((t) => !t.matched && !t.overridden);
+    if (untariffed.length) {
+      throw new UnpricedPartError(
+        untariffed.map((t) => ({
+          slug: t.slug,
+          name: t.name,
+          hsCategory: t.hsCategory,
+          reason: 'tariff_unknown',
+        }))
+      );
+    }
   }
 
   const goodsInr = lines.reduce((sum, l) => sum + Number(l.part.priceInr) * l.qty, 0);
@@ -425,6 +471,18 @@ function priceOrder(lines, mode = 'ROAD') {
         : []),
     ],
     lines: pricedLines,
+    /* Whether the government rates above came from the FY 2083/84 schedule or
+     * from `duty.defaultRate`. Reported even when `requireTariff` is off, so a
+     * guessed rate is never invisible — an admin screen can answer "was this a
+     * real rate?" from the response alone. Note that `useTariff: false` makes
+     * every line unmatched, which is the honest answer: all four rates are
+     * defaults in that configuration. */
+    tariff: {
+      allMatched: tariffStatus.every((t) => !!t.matched),
+      unmatched: tariffStatus
+        .filter((t) => !t.matched)
+        .map((t) => ({ slug: t.slug, name: t.name, hsCategory: t.hsCategory })),
+    },
     // So the checkout can disable a mode with a reason rather than letting the
     // customer pick one that will be refused at the border.
     carriage: carriageOptions(lines),
