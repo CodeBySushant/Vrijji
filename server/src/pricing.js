@@ -7,9 +7,22 @@
 // not a code change. See brief section 6 for the full specification.
 
 const { lookupTariff } = require('./data/nepalTariff');
+const { estimateWeightKg } = require('./data/partWeights');
 
 const DEFAULTS = {
   fxInrToNpr: 1.6,
+
+  /* ---- Indian GST ----
+   * Boodmo's mrp includes Indian GST — uniformly 18% on auto components since
+   * 22 Sep 2025, 5% on tractor parts. Carrying it into the Nepali customs base
+   * means paying Nepali duty, excise and VAT on top of an Indian tax we do not
+   * ultimately bear, and the compounding is not small.
+   *
+   * `allowed` is the set of real GST slabs; anything else is a data error, not a
+   * rate. `fallbackPct: null` means a part with no usable rate cannot be priced
+   * rather than being treated as GST-free.
+   */
+  indianGst: { enabled: false, allowed: [5, 12, 18, 28], fallbackPct: null },
 
   // --- Stages disabled for MVP. Flip `enabled` when real rates arrive. ---
   freight: {
@@ -52,7 +65,12 @@ const DEFAULTS = {
   greenTax: { enabled: false, useTariff: true, defaultRate: 0 },
 
   vat: { enabled: false, useTariff: true, rate: 0.13, onCif: true },
-  margin: { enabled: false, defaultRate: 0, byCategory: {} },
+
+  /* `base` is 'landed' or 'goods'. Landed is margin on all direct cost — the
+   * part, its freight, its duty, its excise, its green tax. Goods-only was the
+   * old behaviour and earns almost nothing on a freight-heavy order: on an air
+   * shipment it returns NPR 16 on a NPR 1,870 sale, which is 0.9%. */
+  margin: { enabled: false, base: 'landed', defaultRate: 0, byCategory: {} },
 
   /* ---- Carriage rules (§7.1) ----
    * Freight modes are not interchangeable. Air rejects dangerous goods
@@ -136,6 +154,56 @@ function updateSettings(patch) {
 function hasPrice(part) {
   const v = Number(part?.priceInr);
   return Number.isFinite(v) && v > 0;
+}
+
+/**
+ * The Indian GST rate baked into this part's boodmo price, as a percentage.
+ *
+ * Returns 0 when the stage is off, a number when the rate is known, and `null`
+ * when it is not — `null` means "cannot be priced", and the caller must refuse
+ * rather than guess.
+ */
+function gstRateFor(part) {
+  const g = settings.indianGst;
+  if (!g?.enabled) return 0;
+
+  const declared = Number(part?.gst);
+  if (Number.isFinite(declared) && g.allowed.includes(declared)) return declared;
+
+  /* The null check MUST come before the cast. Number(null) is 0 — finite,
+   * non-negative, and completely wrong: it would make an unknown rate price as
+   * though the part were GST-free, which is the exact failure this function
+   * exists to prevent, and nothing in the output would look off. */
+  if (g.fallbackPct === null || g.fallbackPct === undefined) return null;
+
+  const fallback = Number(g.fallbackPct);
+  return Number.isFinite(fallback) && fallback >= 0 ? fallback : null;
+}
+
+/** Unit price with the Indian GST removed, in INR. */
+function netUnitInr(part) {
+  const price = Number(part?.priceInr);
+  const rate = gstRateFor(part);
+  // 0 = stage off. null cannot reach here: priceOrder refuses those up front.
+  if (!rate) return price;
+  return price / (1 + rate / 100);
+}
+
+/**
+ * Weight of one unit in kg, estimated when the supplier gives none.
+ *
+ * boodmo's API returns no weight at all, and `(part.weightKg || 0)` used to make
+ * that mean zero kilograms — free shipping on a part nobody weighed, rather than
+ * an error. The estimate is coarse but it is never zero.
+ */
+function unitWeightKg(part) {
+  const declared = Number(part?.weightKg);
+  if (Number.isFinite(declared) && declared > 0) return declared;
+  return estimateWeightKg({
+    className: part?.className,
+    groupName: part?.groupName,
+    name: part?.name,
+  });
 }
 
 class UnpricedPartError extends Error {
@@ -255,7 +323,7 @@ function govRatesFor(part) {
 
 function chargeableWeight(part, qty, mode) {
   const f = settings.freight;
-  const actual = (part.weightKg || 0) * qty;
+  const actual = unitWeightKg(part) * qty;
   let volumetric = 0;
   if (part.dims) {
     const d = f.modes[mode]?.volumetricDivisor || 5000;
@@ -283,6 +351,23 @@ function priceOrder(lines, mode = 'ROAD') {
         reason: 'no_price',
       }))
     );
+  }
+
+  /* An unknown GST rate is not a zero GST rate. Same shape as the tariff guard
+   * below: every failing line collected before throwing, so the customer sees
+   * all the problem parts at once rather than one per attempt. */
+  if (s.indianGst.enabled) {
+    const unknownGst = lines.filter((l) => gstRateFor(l.part) === null);
+    if (unknownGst.length) {
+      throw new UnpricedPartError(
+        unknownGst.map((l) => ({
+          slug: l.part?.slug || null,
+          name: l.part?.name || 'Unknown part',
+          gst: l.part?.gst ?? null,
+          reason: 'gst_unknown',
+        }))
+      );
+    }
   }
 
   /* ---- Tariff resolution ----
@@ -319,7 +404,8 @@ function priceOrder(lines, mode = 'ROAD') {
     }
   }
 
-  const goodsInr = lines.reduce((sum, l) => sum + Number(l.part.priceInr) * l.qty, 0);
+  // netUnitInr call site 1 of 3 — the shipment total.
+  const goodsInr = lines.reduce((sum, l) => sum + netUnitInr(l.part) * l.qty, 0);
   const goodsNpr = goodsInr * s.fxInrToNpr;
 
   let freightNpr = 0;
@@ -357,9 +443,11 @@ function priceOrder(lines, mode = 'ROAD') {
   let exciseNpr = 0;
   let greenNpr = 0;
   let vatNpr = 0;
+  let marginNpr = 0;
 
   for (const l of lines) {
-    const lineGoods = Number(l.part.priceInr) * l.qty * s.fxInrToNpr;
+    // netUnitInr call site 2 of 3 — this line's slice of the government charges.
+    const lineGoods = netUnitInr(l.part) * l.qty * s.fxInrToNpr;
     const share = lineGoods / totalGoods;
     // This line's slice of the shipment-level charges.
     const lineCif = lineGoods + (freightNpr + insuranceNpr) * share;
@@ -378,19 +466,22 @@ function priceOrder(lines, mode = 'ROAD') {
     // Green tax rides on CIF, like customs.
     const green = s.greenTax.enabled ? lineCif * r.green : 0;
 
+    /* ---- Margin ----
+     * Computed here, in the same pass, because the landed base only exists in
+     * this loop: it is this line's share of freight and insurance plus its own
+     * duty, excise and green tax, and those differ per HS code. A separate
+     * reduce over `lines` could only ever see goods value.
+     */
+    const lineLanded = lineCif + customs + excise + green;
+    const marginRate = s.margin.byCategory[l.part.category] ?? s.margin.defaultRate;
+    const marginBase = s.margin.base === 'goods' ? lineGoods : lineLanded;
+    const margin = s.margin.enabled ? marginBase * marginRate : 0;
+
     dutyNpr += customs;
     exciseNpr += excise;
     vatNpr += vat;
     greenNpr += green;
-  }
-
-  let marginNpr = 0;
-  if (s.margin.enabled) {
-    marginNpr = lines.reduce((sum, l) => {
-      const lineGoods = l.part.priceInr * l.qty * s.fxInrToNpr;
-      const rate = s.margin.byCategory[l.part.category] ?? s.margin.defaultRate;
-      return sum + lineGoods * rate;
-    }, 0);
+    marginNpr += margin;
   }
 
   const raw = cifNpr + dutyNpr + exciseNpr + greenNpr + vatNpr + marginNpr;
@@ -432,7 +523,10 @@ function priceOrder(lines, mode = 'ROAD') {
    * value here so the lines always sum to exactly `total`.
    */
   const allocations = lines.map((l) => {
-    const lineGoods = Number(l.part.priceInr) * l.qty * s.fxInrToNpr;
+    /* netUnitInr call site 3 of 3. This is the one that gets missed, and missing
+     * it skews a mixed cart: a 5% tractor part beside an 18% one would be
+     * apportioned on gross shares while the total was computed on net ones. */
+    const lineGoods = netUnitInr(l.part) * l.qty * s.fxInrToNpr;
     return { line: l, lineGoods, share: goodsNpr > 0 ? lineGoods / goodsNpr : 1 / lines.length };
   });
 

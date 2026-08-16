@@ -49,6 +49,7 @@ const part = (over = {}) => ({
   slug: 'test-part', name: 'Test Part', priceInr: 1000, hsCategory: '87083000', ...over,
 });
 const one = (over) => [{ part: part(over), qty: 1 }];
+const round2 = (n) => Math.round(n * 100) / 100;
 
 /** Run fn and return the UnpricedPartError it threw, failing if it did not. */
 function throws(fn) {
@@ -204,6 +205,222 @@ check('every catalogue part still prices with the guard on', () => {
     try { priceOrder([{ part: p, qty: 1 }]); return false; } catch { return true; }
   });
   assert.deepStrictEqual(blocked.map((p) => p.slug), []);
+});
+
+console.log('\nIndian GST — rate resolution\n');
+
+/** Goods value the engine derived from an INR 100 part, i.e. GST backed out. */
+function goodsFor(over) {
+  return priceOrder(one({ priceInr: 100, ...over })).goodsNpr;
+}
+
+check('gst 18 -> 100 / 1.18', () => {
+  updateSettings({ indianGst: { ...structuredClone(DEFAULTS.indianGst), enabled: true } });
+  assert.strictEqual(goodsFor({ gst: 18 }), 135.59);   // 100/1.18 x 1.6
+});
+
+check('gst 5 (tractor parts) -> 100 / 1.05', () => {
+  updateSettings({ indianGst: { ...structuredClone(DEFAULTS.indianGst), enabled: true } });
+  assert.strictEqual(goodsFor({ gst: 5 }), 152.38);
+});
+
+check('gst 28 -> 100 / 1.28', () => {
+  updateSettings({ indianGst: { ...structuredClone(DEFAULTS.indianGst), enabled: true } });
+  assert.strictEqual(goodsFor({ gst: 28 }), 125);
+});
+
+check('gst 17 is not a real slab -> throws gst_unknown', () => {
+  updateSettings({ indianGst: { ...structuredClone(DEFAULTS.indianGst), enabled: true } });
+  const err = throws(() => priceOrder(one({ gst: 17 })));
+  assert.strictEqual(err.parts[0].reason, 'gst_unknown');
+  assert.strictEqual(err.parts[0].gst, 17);
+});
+
+check('gst null -> throws gst_unknown', () => {
+  updateSettings({ indianGst: { ...structuredClone(DEFAULTS.indianGst), enabled: true } });
+  assert.strictEqual(throws(() => priceOrder(one({ gst: null }))).parts[0].reason, 'gst_unknown');
+});
+
+check('gst field absent -> throws gst_unknown', () => {
+  updateSettings({ indianGst: { ...structuredClone(DEFAULTS.indianGst), enabled: true } });
+  const p = part();
+  delete p.gst;
+  assert.strictEqual(
+    throws(() => priceOrder([{ part: p, qty: 1 }])).parts[0].reason, 'gst_unknown'
+  );
+});
+
+check('stage off -> rate is 0, price untouched', () => {
+  assert.strictEqual(goodsFor({ gst: 18 }), 160);
+});
+
+check('fallbackPct is consulted when the declared rate is unusable', () => {
+  updateSettings({
+    indianGst: { ...structuredClone(DEFAULTS.indianGst), enabled: true, fallbackPct: 18 },
+  });
+  assert.strictEqual(goodsFor({ gst: 17 }), 135.59);
+});
+
+/* The trap. `Number(null)` is 0 — finite, non-negative, and wrong. If the cast
+ * runs before the null check, an unknown rate resolves to 0%, the part prices at
+ * its gross price as though it were GST-free, and nothing in the output looks
+ * off. This case fails loudly the moment that ordering is reversed: it would
+ * price at 160 instead of throwing. */
+check('TRAP: fallbackPct null must not become 0% via Number(null)', () => {
+  updateSettings({
+    indianGst: { ...structuredClone(DEFAULTS.indianGst), enabled: true, fallbackPct: null },
+  });
+  let priced = null;
+  try {
+    priced = priceOrder(one({ priceInr: 100, gst: 17 })).goodsNpr;
+  } catch (err) {
+    assert.strictEqual(err.reason ?? err.parts[0].reason, 'gst_unknown');
+    return;
+  }
+  throw new assert.AssertionError({
+    message: `expected gst_unknown, but the part priced at goodsNpr ${priced}`
+      + ' — Number(null) resolved to a 0% rate',
+  });
+});
+
+check('TRAP: fallbackPct undefined behaves the same as null', () => {
+  const g = { ...structuredClone(DEFAULTS.indianGst), enabled: true };
+  delete g.fallbackPct;
+  updateSettings({ indianGst: g });
+  assert.strictEqual(throws(() => priceOrder(one({ gst: 17 }))).parts[0].reason, 'gst_unknown');
+});
+
+console.log('\nGST, margin base and the verification table\n');
+
+/** Every stage on, AIR priced, so the two table rows can be reproduced. */
+function tableSetup(gstOn, base) {
+  updateSettings({
+    indianGst: { ...structuredClone(DEFAULTS.indianGst), enabled: gstOn },
+    duty: { ...structuredClone(DEFAULTS.duty), enabled: true },
+    excise: { ...structuredClone(DEFAULTS.excise), enabled: true },
+    greenTax: { ...structuredClone(DEFAULTS.greenTax), enabled: true },
+    vat: { ...structuredClone(DEFAULTS.vat), enabled: true },
+    margin: { ...structuredClone(DEFAULTS.margin), enabled: true, base, defaultRate: 0.10 },
+    freight: {
+      ...structuredClone(DEFAULTS.freight),
+      enabled: true,
+      modes: {
+        AIR: { ratePerKg: 420, minCharge: 1200, volumetricDivisor: 5000, transit: '3–5 days' },
+        COURIER: { ratePerKg: 0, minCharge: 0, volumetricDivisor: 6000, transit: '5–7 days' },
+        ROAD: { ratePerKg: 0, minCharge: 0, volumetricDivisor: 6000, transit: '10–15 days' },
+      },
+    },
+  });
+}
+const tablePart = { priceInr: 100, hsCategory: '87083000', weightKg: 0.5, gst: 18, category: '' };
+
+check('OLD behaviour holds: gst off + base goods -> ROAD 240, AIR 1870', () => {
+  tableSetup(false, 'goods');
+  assert.strictEqual(priceOrder(one(tablePart), 'ROAD').total, 240);
+  tableSetup(false, 'goods');
+  assert.strictEqual(priceOrder(one(tablePart), 'AIR').total, 1870);
+});
+
+check('NEW behaviour: gst on + base landed -> ROAD 210, AIR 1980', () => {
+  tableSetup(true, 'landed');
+  assert.strictEqual(priceOrder(one(tablePart), 'ROAD').total, 210);
+  tableSetup(true, 'landed');
+  assert.strictEqual(priceOrder(one(tablePart), 'AIR').total, 1980);
+});
+
+check('landed base beats goods base on a freight-heavy order', () => {
+  tableSetup(false, 'goods');
+  const goodsBase = priceOrder(one(tablePart), 'AIR').marginNpr;
+  tableSetup(false, 'landed');
+  const landedBase = priceOrder(one(tablePart), 'AIR').marginNpr;
+  assert.strictEqual(goodsBase, 16);            // 0.9% of a 1,870 sale
+  assert.ok(landedBase > goodsBase * 8, `landed ${landedBase} vs goods ${goodsBase}`);
+});
+
+check('margin still honours byCategory inside the per-line loop', () => {
+  tableSetup(false, 'landed');
+  updateSettings({
+    margin: {
+      ...structuredClone(DEFAULTS.margin),
+      enabled: true, base: 'landed', defaultRate: 0.10,
+      byCategory: { premium: 0.25 },
+    },
+  });
+  const cheap = priceOrder(one({ ...tablePart, category: 'other' }), 'ROAD').marginNpr;
+  const rich = priceOrder(one({ ...tablePart, category: 'premium' }), 'ROAD').marginNpr;
+  assert.strictEqual(round2(rich / cheap), 2.5);   // 0.25 vs 0.10
+});
+
+check('byCategory rate of 0 is honoured, not replaced by defaultRate', () => {
+  tableSetup(false, 'landed');
+  updateSettings({
+    margin: {
+      ...structuredClone(DEFAULTS.margin),
+      enabled: true, base: 'landed', defaultRate: 0.10, byCategory: { freebie: 0 },
+    },
+  });
+  assert.strictEqual(priceOrder(one({ ...tablePart, category: 'freebie' }), 'ROAD').marginNpr, 0);
+});
+
+check('mixed-GST cart: lines sum exactly to the total', () => {
+  tableSetup(true, 'landed');
+  const r = priceOrder([
+    { part: part({ slug: 'tractor', gst: 5, hsCategory: '87083000', weightKg: 1 }), qty: 1 },
+    { part: part({ slug: 'car', gst: 18, hsCategory: '87083000', weightKg: 1 }), qty: 3 },
+  ], 'AIR');
+  const summed = r.lines.reduce((a, l) => a + l.lineNpr, 0);
+  assert.strictEqual(summed, r.total, `lines ${summed} vs total ${r.total}`);
+  // The 5% line must carry more net value per unit than the 18% one.
+  assert.ok(r.lines[0].unitNpr > r.lines[1].unitNpr,
+    'the 5% line should carry more net value per unit than the 18% one');
+});
+
+check('mixed-GST cart is apportioned on net, not gross, shares', () => {
+  tableSetup(true, 'landed');
+  const lines = [
+    { part: part({ slug: 'a', gst: 5, hsCategory: '87083000', weightKg: 1 }), qty: 1 },
+    { part: part({ slug: 'b', gst: 28, hsCategory: '87083000', weightKg: 1 }), qty: 1 },
+  ];
+  const r = priceOrder(lines, 'ROAD');
+  // Same gross price, different GST: net 95.24 vs 78.13, a 1.219 ratio. If call
+  // site 3 were left on gross prices the two lines would come out equal.
+  assert.ok(r.lines[0].lineNpr > r.lines[1].lineNpr,
+    `expected the 5% line to be dearer: ${r.lines[0].lineNpr} vs ${r.lines[1].lineNpr}`);
+  assert.strictEqual(round2(r.lines[0].lineNpr / r.lines[1].lineNpr), 1.22);
+});
+
+console.log('\nWeight fallback\n');
+
+check('a part with no weight is estimated, never charged as 0 kg', () => {
+  tableSetup(false, 'landed');
+  const p = part({ hsCategory: '87083000', name: 'Brake Disc', category: '' });
+  delete p.weightKg;
+  const r = priceOrder([{ part: p, qty: 1 }], 'AIR');
+  // 5 kg estimated x 1.15 buffer x 420 = 2,415, well over the 1,200 minimum.
+  assert.strictEqual(r.freightNpr, 2415);
+});
+
+check('weightKg 0 and null both fall back to the estimate', () => {
+  tableSetup(false, 'landed');
+  for (const w of [0, null, undefined, -2]) {
+    const r = priceOrder(one({ weightKg: w, name: 'Brake Disc', hsCategory: '87083000' }), 'AIR');
+    assert.strictEqual(r.freightNpr, 2415, `weightKg ${w} did not fall back`);
+  }
+});
+
+check('a declared weight still wins over the estimate', () => {
+  tableSetup(false, 'landed');
+  const r = priceOrder(one({ weightKg: 0.5, name: 'Brake Disc', hsCategory: '87083000' }), 'AIR');
+  assert.strictEqual(r.freightNpr, 1200);   // 0.575 kg x 420 = 241.5, so the minimum
+});
+
+check('an unrecognised name falls back to DEFAULT_KG, not zero', () => {
+  tableSetup(false, 'landed');
+  const p = part({ name: 'Zzzz Widget', hsCategory: '87083000' });
+  delete p.weightKg;
+  const r = priceOrder([{ part: p, qty: 1 }], 'AIR');
+  assert.strictEqual(r.freightNpr, 1200);   // 1.5 x 1.15 x 420 = 724.5 -> minimum
+  assert.ok(r.freightNpr > 0);
 });
 
 console.log();
